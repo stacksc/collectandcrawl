@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Collect &amp; Crawl · Free finders for collector events</title>
+<meta name="description" content="Free, no-account finders for in-person collector events: card shows, record fairs and more. One web, many branches." />
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+<meta property="og:title" content="Collect &amp; Crawl" />
+<meta property="og:description" content="Free finders for in-person collector events. Pick a branch." />
+<style>
+  :root { --bg:#0b0f17; --amber:#fbbf24; --cyan:#67e8f9; --muted:#a1a1aa; --line:#3f3f46; }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; background:radial-gradient(ellipse 70% 50% at 50% 0%,#3b2a0c,var(--bg) 70%); color:#f4f4f5;
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Helvetica,Arial,sans-serif; display:flex; flex-direction:column; align-items:center; }
+  header { text-align:center; padding:56px 20px 8px; }
+  h1 { margin:0; font-size:clamp(34px,6vw,56px); letter-spacing:-1.5px; }
+  h1 span { color:var(--amber); }
+  header p { margin:12px auto 0; max-width:520px; color:var(--muted); font-size:18px; line-height:1.5; }
+  .web { width:min(920px,96vw); margin:8px auto 0; }
+  .web svg { width:100%; height:auto; display:block; overflow:visible; }
+  .strand { stroke:var(--line); stroke-width:1.5; fill:none; }
+  .strand.live { stroke:var(--amber); stroke-width:2; }
+  .ring { stroke:#27272a; stroke-width:1; fill:none; }
+  .flow { stroke:var(--amber); stroke-width:3; stroke-linecap:round; fill:none; stroke-dasharray:6 60; animation:flow 2.4s linear infinite; }
+  @keyframes flow { to { stroke-dashoffset:-132; } }
+  .hub-glow { animation:glow 3.2s ease-in-out infinite; transform-origin:center; transform-box:fill-box; }
+  @keyframes glow { 50% { opacity:.55; transform:scale(1.18); } }
+  .node text.t { font-size:22px; font-weight:700; fill:#f4f4f5; }
+  .node text.s { font-size:14px; fill:var(--muted); }
+  .node circle.dot { fill:#18181b; stroke:var(--line); stroke-width:2; }
+  .node.live circle.dot { fill:#3b2a0c; stroke:var(--amber); stroke-width:3; }
+  .node.live a:hover circle.dot, .node.live a:focus circle.dot { fill:var(--amber); }
+  .node.soon { opacity:.7; }
+  .badge { font-size:11px; font-weight:700; letter-spacing:.08em; fill:#0b0f17; }
+  a { outline:none; }
+  a:focus-visible .dot { stroke:var(--cyan); stroke-width:4; }
+  .list { display:none; width:min(520px,92vw); margin:20px auto 0; gap:12px; flex-direction:column; }
+  .card { display:block; padding:16px 18px; border:1px solid var(--line); border-radius:14px; background:#111827aa; color:inherit; text-decoration:none; }
+  .card.live { border-color:var(--amber); box-shadow:0 0 30px #f59e0b22; }
+  .card b { font-size:20px; } .card small { display:block; margin-top:4px; color:var(--muted); font-size:14px; }
+  .tag { float:right; font-size:11px; letter-spacing:.08em; font-weight:700; padding:3px 8px; border-radius:999px; background:var(--amber); color:#0b0f17; }
+  .tag.soon { background:#27272a; color:var(--muted); }
+  @media (max-width:640px) { .web { display:none; } .list { display:flex; } }
+  footer { margin-top:auto; padding:36px 20px; color:#71717a; font-size:13px; text-align:center; max-width:560px; line-height:1.5; }
+  @media (prefers-reduced-motion:reduce) { .flow,.hub-glow { animation:none; } .flow { display:none; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Collect <span>&amp;</span> Crawl</h1>
+  <p>Free finders for in-person collector events. Pick a branch and see what's near you.</p>
+</header>
+
+<main class="web" aria-label="Collector finders">
+  <svg viewBox="0 0 900 560" role="group">
+    <g class="ring"><circle cx="450" cy="280" r="110"/><circle cx="450" cy="280" r="190"/><circle cx="450" cy="280" r="270"/></g>
+    <!-- strands: hub (450,280) to each branch -->
+    <path class="strand live" d="M450 280 L170 150"/>
+    <path class="strand" d="M450 280 L730 150"/>
+    <path class="strand" d="M450 280 L170 420"/>
+    <path class="strand" d="M450 280 L730 420"/>
+    <path class="strand" d="M450 280 L450 60" stroke-dasharray="4 6"/>
+    <path class="flow" d="M450 280 L170 150"/>
+    <circle class="hub-glow" cx="450" cy="280" r="62" fill="#f59e0b" opacity=".25"/>
+    <circle cx="450" cy="280" r="46" fill="#18181b" stroke="#fbbf24" stroke-width="3"/>
+    <text x="450" y="276" text-anchor="middle" font-size="15" font-weight="800" fill="#f4f4f5">Collect</text>
+    <text x="450" y="296" text-anchor="middle" font-size="15" font-weight="800" fill="#fbbf24">&amp; Crawl</text>
+
+    <g class="node live"><a href="https://cardcrawl.cloud/"><circle class="dot" cx="170" cy="150" r="38"/>
+      <text class="t" x="170" y="216" text-anchor="middle">CardCrawl</text><text class="s" x="170" y="238" text-anchor="middle">Card shows &amp; auctions</text>
+      <rect x="140" y="132" width="60" height="22" rx="11" fill="#fbbf24"/><text class="badge" x="170" y="147" text-anchor="middle">LIVE</text></a></g>
+    <g class="node soon"><circle class="dot" cx="730" cy="150" r="38"/>
+      <text class="t" x="730" y="216" text-anchor="middle">RecordCrawl</text><text class="s" x="730" y="238" text-anchor="middle">Record fairs &amp; swap meets</text>
+      <text class="badge" x="730" y="155" text-anchor="middle" style="fill:#a1a1aa">SOON</text></g>
+    <g class="node soon"><circle class="dot" cx="170" cy="420" r="38"/>
+      <text class="t" x="170" y="486" text-anchor="middle">MineralCrawl</text><text class="s" x="170" y="508" text-anchor="middle">Gem, mineral &amp; fossil shows</text>
+      <text class="badge" x="170" y="425" text-anchor="middle" style="fill:#a1a1aa">PLANNED</text></g>
+    <g class="node soon"><circle class="dot" cx="730" cy="420" r="38"/>
+      <text class="t" x="730" y="486" text-anchor="middle">And more</text><text class="s" x="730" y="508" text-anchor="middle">Got a hobby in mind?</text>
+      <text class="badge" x="730" y="425" text-anchor="middle" style="fill:#a1a1aa">?</text></g>
+  </svg>
+</main>
+
+<section class="list" aria-label="Collector finders">
+  <a class="card live" href="https://cardcrawl.cloud/"><span class="tag">LIVE</span><b>CardCrawl</b><small>Card shows and auctions near you</small></a>
+  <div class="card"><span class="tag soon">SOON</span><b>RecordCrawl</b><small>Record fairs and swap meets</small></div>
+  <div class="card"><span class="tag soon">PLANNED</span><b>MineralCrawl</b><small>Gem, mineral and fossil shows</small></div>
+</section>
+
+<footer>Each branch is a free finder: no accounts, no ads, no tracking scripts. It only shows you where events are. Dates change, so confirm with the organizer before you go.</footer>
+</body>
+</html>
