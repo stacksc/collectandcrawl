@@ -18,6 +18,7 @@ from collections import defaultdict, deque
 from contextlib import contextmanager
 from pathlib import Path
 
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from pydantic import BaseModel, Field
@@ -29,12 +30,30 @@ RESEND_API_KEY = os.getenv("RESEND_API_KEY", "")
 MAIL_FROM = os.getenv("MAIL_FROM", "Collect & Crawl <login@collectandcrawl.cloud>")
 COOKIE = "cc_session"
 LINK_TTL = 15 * 60
-SESSION_TTL = 180 * 24 * 3600  # sliding: renewed on use
+SESSION_TTL = 180 * 24 * 3600  # "remember me": sliding, renewed on use
+SHORT_TTL = 24 * 3600          # shared computer: one day, browser-session cookie
+SITES = ["cardcrawl.cloud", "recordcrawl.cloud", "bladecrawl.cloud", "coincrawl.cloud", "hauntings.cloud"]
 MAX_ITEMS = 3000
 MAX_ITEM_BYTES = 4000
 
 log = logging.getLogger("hub")
 app = FastAPI(title="Collect & Crawl hub", docs_url=None, redoc_url=None, openapi_url=None)
+# finder sites call the API with a bearer token (no cookies), so CORS needs no credentials
+app.add_middleware(CORSMiddleware, allow_origins=[f"https://{s}" for s in SITES] + [f"https://www.{s}" for s in SITES],
+                   allow_methods=["GET", "PUT", "DELETE", "POST"], allow_headers=["Authorization", "Content-Type"], allow_credentials=False)
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    resp = await call_next(request)
+    resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+    resp.headers.setdefault("X-Frame-Options", "DENY")
+    resp.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    resp.headers.setdefault("Permissions-Policy", "camera=(self), geolocation=(), microphone=()")
+    resp.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
+    # pages use inline scripts/styles by design; everything else is locked to this origin
+    resp.headers.setdefault("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+    return resp
 
 
 def now() -> int:
@@ -61,8 +80,11 @@ def db():
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, email TEXT UNIQUE NOT NULL, created INTEGER NOT NULL, srv INTEGER NOT NULL DEFAULT 0);
-CREATE TABLE IF NOT EXISTS links (token_hash TEXT PRIMARY KEY, email TEXT NOT NULL, expires INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS links (token_hash TEXT PRIMARY KEY, email TEXT NOT NULL, expires INTEGER NOT NULL, remember INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS api_tokens (token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, site TEXT NOT NULL, created INTEGER NOT NULL, expires INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS prefs (user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, data TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS stars (user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, key TEXT NOT NULL, data TEXT NOT NULL, added INTEGER NOT NULL, PRIMARY KEY (user_id, key));
+CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires INTEGER NOT NULL, ttl INTEGER NOT NULL DEFAULT 15552000);
 CREATE TABLE IF NOT EXISTS items (user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, id TEXT NOT NULL, data TEXT, updated INTEGER NOT NULL,
   deleted INTEGER NOT NULL DEFAULT 0, srv INTEGER NOT NULL, PRIMARY KEY (user_id, id));
 CREATE INDEX IF NOT EXISTS items_srv ON items(user_id, srv);
@@ -73,6 +95,12 @@ CREATE INDEX IF NOT EXISTS items_srv ON items(user_id, srv);
 def _init() -> None:
     with db() as c:
         c.executescript(SCHEMA)
+        for ddl in ("ALTER TABLE links ADD COLUMN remember INTEGER NOT NULL DEFAULT 1", "ALTER TABLE sessions ADD COLUMN ttl INTEGER NOT NULL DEFAULT 15552000"):
+            try:
+                c.execute(ddl)
+            except sqlite3.OperationalError:
+                pass  # column already there
+        c.execute("DELETE FROM api_tokens WHERE expires < ?", (now(),))
         c.execute("DELETE FROM links WHERE expires < ?", (now(),))
         c.execute("DELETE FROM sessions WHERE expires < ?", (now(),))
 
@@ -115,6 +143,7 @@ def send_login_email(email: str, link: str) -> None:
 # ───────────── auth ─────────────
 class EmailIn(BaseModel):
     email: str = Field(max_length=254)
+    remember: bool = True
 
 
 def valid_email(e: str) -> bool:
@@ -124,22 +153,34 @@ def valid_email(e: str) -> bool:
 
 def same_origin(req: Request) -> None:
     """Reject cross-site browser requests that change state."""
+    if req.headers.get("authorization"):
+        return  # bearer-token callers are not cookie-driven, so CSRF doesn't apply
     origin = req.headers.get("origin")
     if origin and origin.rstrip("/") != SITE_URL and not origin.startswith("http://localhost") and not origin.startswith("http://testserver"):
         raise HTTPException(403, "Bad origin")
 
 
+def set_session_cookie(resp: Response, tok: str, ttl: int, remember: bool) -> None:
+    resp.set_cookie(COOKIE, tok, max_age=ttl if remember else None, httponly=True, secure=SITE_URL.startswith("https"), samesite="lax", path="/")
+
+
 def current_user(req: Request, resp: Response | None = None) -> sqlite3.Row:
-    """Look up the session. Active users stay signed in: the session is extended whenever less than half its life is left."""
-    tok = req.cookies.get(COOKIE)
-    if not tok:
-        raise HTTPException(401, "Not signed in")
+    """Cookie session (hub) or bearer token (finder sites). Active sessions are extended when under half their life is left."""
+    auth = req.headers.get("authorization", "")
     with db() as c:
-        row = c.execute("SELECT u.*, s.expires AS sx FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires>?", (h(tok), now())).fetchone()
-        if row and row["sx"] - now() < SESSION_TTL // 2:
-            c.execute("UPDATE sessions SET expires=? WHERE token_hash=?", (now() + SESSION_TTL, h(tok)))
+        if auth.lower().startswith("bearer "):
+            row = c.execute("SELECT u.* FROM api_tokens t JOIN users u ON u.id=t.user_id WHERE t.token_hash=? AND t.expires>?", (h(auth[7:].strip()), now())).fetchone()
+            if row:
+                return row
+            raise HTTPException(401, "Not signed in")
+        tok = req.cookies.get(COOKIE)
+        if not tok:
+            raise HTTPException(401, "Not signed in")
+        row = c.execute("SELECT u.*, s.expires AS sx, s.ttl AS ttl FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires>?", (h(tok), now())).fetchone()
+        if row and row["sx"] - now() < row["ttl"] // 2:
+            c.execute("UPDATE sessions SET expires=? WHERE token_hash=?", (now() + row["ttl"], h(tok)))
             if resp is not None:
-                resp.set_cookie(COOKIE, tok, max_age=SESSION_TTL, httponly=True, secure=SITE_URL.startswith("https"), samesite="lax", path="/")
+                set_session_cookie(resp, tok, row["ttl"], row["ttl"] > SHORT_TTL)
     if not row:
         raise HTTPException(401, "Not signed in")
     return row
@@ -156,7 +197,7 @@ def auth_request(body: EmailIn, req: Request):
         raise HTTPException(429, "Too many requests. Try again later.")
     tok = secrets.token_urlsafe(32)
     with db() as c:
-        c.execute("INSERT INTO links(token_hash,email,expires) VALUES(?,?,?)", (h(tok), email, now() + LINK_TTL))
+        c.execute("INSERT INTO links(token_hash,email,expires,remember) VALUES(?,?,?,?)", (h(tok), email, now() + LINK_TTL, int(body.remember)))
     send_login_email(email, f"{SITE_URL}/auth/verify?token={tok}")
     return {"ok": True}
 
@@ -187,9 +228,10 @@ async def verify(req: Request):
         c.execute("INSERT OR IGNORE INTO users(email,created) VALUES(?,?)", (row["email"], now()))
         uid = c.execute("SELECT id FROM users WHERE email=?", (row["email"],)).fetchone()["id"]
         sess = secrets.token_urlsafe(32)
-        c.execute("INSERT INTO sessions(token_hash,user_id,expires) VALUES(?,?,?)", (h(sess), uid, now() + SESSION_TTL))
+        ttl = SESSION_TTL if row["remember"] else SHORT_TTL
+        c.execute("INSERT INTO sessions(token_hash,user_id,expires,ttl) VALUES(?,?,?,?)", (h(sess), uid, now() + ttl, ttl))
     resp = RedirectResponse("/collection.html?signedin=1", status_code=303)
-    resp.set_cookie(COOKIE, sess, max_age=SESSION_TTL, httponly=True, secure=SITE_URL.startswith("https"), samesite="lax", path="/")
+    set_session_cookie(resp, sess, ttl, bool(row["remember"]))
     return resp
 
 
@@ -197,6 +239,18 @@ async def verify(req: Request):
 def me(req: Request, resp: Response):
     u = current_user(req, resp)
     return {"email": u["email"]}
+
+
+@app.post("/api/auth/logout-all")
+def logout_all(req: Request, resp: Response):
+    """Sign out of every device and disconnect every finder site."""
+    same_origin(req)
+    u = current_user(req)
+    with db() as c:
+        c.execute("DELETE FROM sessions WHERE user_id=?", (u["id"],))
+        c.execute("DELETE FROM api_tokens WHERE user_id=?", (u["id"],))
+    resp.delete_cookie(COOKIE, path="/")
+    return {"ok": True}
 
 
 @app.post("/api/auth/logout")
@@ -217,6 +271,101 @@ def delete_account(req: Request, resp: Response):
     with db() as c:
         c.execute("DELETE FROM users WHERE id=?", (u["id"],))  # cascades to sessions and items
     resp.delete_cookie(COOKIE, path="/")
+    return {"ok": True}
+
+
+# ───────────── finder-site connection, saved settings, starred shows ─────────────
+class ConnectIn(BaseModel):
+    site: str
+
+
+@app.post("/api/connect")
+def connect(body: ConnectIn, req: Request):
+    """Called from the hub while signed in: mints a bearer token for one finder site, which the site keeps in its own storage."""
+    same_origin(req)
+    u = current_user(req)
+    site = body.site.lower().removeprefix("www.")
+    if site not in SITES:
+        raise HTTPException(400, "Unknown site")
+    tok = secrets.token_urlsafe(32)
+    with db() as c:
+        c.execute("DELETE FROM api_tokens WHERE user_id=? AND site=?", (u["id"], site))  # one live token per site
+        c.execute("INSERT INTO api_tokens(token_hash,user_id,site,created,expires) VALUES(?,?,?,?,?)", (h(tok), u["id"], site, now(), now() + 365 * 86400))
+    return {"token": tok, "return_to": f"https://{site}/#cc_token={tok}"}
+
+
+@app.get("/api/connections")
+def connections(req: Request):
+    u = current_user(req)
+    with db() as c:
+        return {"sites": [r["site"] for r in c.execute("SELECT site FROM api_tokens WHERE user_id=? AND expires>?", (u["id"], now()))]}
+
+
+class PrefsIn(BaseModel):
+    zip: str | None = Field(default=None, pattern=r"^\d{5}$")
+    radius: int | None = Field(default=None, ge=1, le=1000)
+
+
+@app.get("/api/prefs")
+def get_prefs(req: Request, resp: Response):
+    u = current_user(req, resp)
+    with db() as c:
+        r = c.execute("SELECT data FROM prefs WHERE user_id=?", (u["id"],)).fetchone()
+    return json.loads(r["data"]) if r else {"zip": None, "radius": None}
+
+
+@app.put("/api/prefs")
+def put_prefs(body: PrefsIn, req: Request, resp: Response):
+    same_origin(req)
+    u = current_user(req, resp)
+    with db() as c:
+        c.execute("INSERT INTO prefs(user_id,data) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET data=excluded.data", (u["id"], json.dumps(body.model_dump())))
+    return body.model_dump()
+
+
+class StarIn(BaseModel):
+    site: str
+    name: str = Field(max_length=160)
+    date: str = Field(default="", max_length=40)
+    place: str = Field(default="", max_length=120)
+    url: str = Field(default="", max_length=300, pattern=r"^(https://[^\s]*)?$")
+
+
+KEY_RE = r"^[A-Za-z0-9._:-]{1,80}$"
+MAX_STARS = 500
+
+
+@app.get("/api/stars")
+def get_stars(req: Request, resp: Response):
+    u = current_user(req, resp)
+    with db() as c:
+        rows = c.execute("SELECT key, data, added FROM stars WHERE user_id=? ORDER BY added DESC", (u["id"],)).fetchall()
+    return {"stars": [dict(json.loads(r["data"]), key=r["key"], added=r["added"]) for r in rows]}
+
+
+@app.put("/api/stars/{key}")
+def put_star(key: str, body: StarIn, req: Request, resp: Response):
+    import re
+    same_origin(req)
+    u = current_user(req, resp)
+    if not re.match(KEY_RE, key) or body.site not in SITES:
+        raise HTTPException(400, "Bad key or site")
+    with db() as c:
+        n = c.execute("SELECT COUNT(*) n FROM stars WHERE user_id=?", (u["id"],)).fetchone()["n"]
+        have = c.execute("SELECT 1 FROM stars WHERE user_id=? AND key=?", (u["id"], key)).fetchone()
+        if not have and n >= MAX_STARS:
+            raise HTTPException(413, "Star limit reached")
+        c.execute("INSERT INTO stars(user_id,key,data,added) VALUES(?,?,?,?) ON CONFLICT(user_id,key) DO UPDATE SET data=excluded.data",
+                  (u["id"], key, json.dumps(body.model_dump()), now()))
+    return {"ok": True}
+
+
+@app.delete("/api/stars/{key}")
+def del_star(key: str, req: Request, resp: Response):
+    same_origin(req)
+    u = current_user(req, resp)
+    with db() as c:
+        c.execute("DELETE FROM stars WHERE user_id=? AND key=?", (u["id"], key))
     return {"ok": True}
 
 
@@ -270,7 +419,7 @@ def health():
 
 
 # ───────────── static pages ─────────────
-PAGES = {"": "index.html", "index.html": "index.html", "collection.html": "collection.html", "favicon.svg": "favicon.svg"}
+PAGES = {"connect": "connect.html", "privacy": "privacy.html", "": "index.html", "index.html": "index.html", "collection.html": "collection.html", "favicon.svg": "favicon.svg"}
 
 
 @app.get("/{path:path}", include_in_schema=False)
