@@ -968,15 +968,6 @@ def health():
 PAGES = {"about": "about.html", "manifest.webmanifest": "manifest.webmanifest", "sw.js": "sw.js", "icon-192.png": "icon-192.png", "icon-512.png": "icon-512.png", "apple-touch-icon.png": "apple-touch-icon.png", "feedback": "feedback.html", "admin": "admin.html", "connect": "connect.html", "privacy": "privacy.html", "how-it-works": "privacy.html", "": "index.html", "index.html": "index.html", "collection.html": "collection.html", "favicon.svg": "favicon.svg"}
 
 
-@app.get("/{path:path}", include_in_schema=False)
-def static(path: str):
-    f = PAGES.get(path.strip("/"))
-    if not f:
-        raise HTTPException(404, "Not found")
-    types = {".webmanifest": "application/manifest+json", ".js": "text/javascript"}
-    return FileResponse(ROOT / f, media_type=types.get(Path(f).suffix), headers={"Cache-Control": "no-cache"})
-
-
 # ───────────── monthly freshness report ─────────────
 _fresh_lock = threading.Lock()
 
@@ -1031,3 +1022,13 @@ def admin_freshness_run(req: Request, resp: Response):
         return {"started": False, "running": True}
     threading.Thread(target=run_freshness, daemon=True, name="freshness-now").start()
     return {"started": True}
+
+
+@app.get("/{path:path}", include_in_schema=False)
+def static(path: str):
+    f = PAGES.get(path.strip("/"))
+    if not f:
+        raise HTTPException(404, "Not found")
+    types = {".webmanifest": "application/manifest+json", ".js": "text/javascript"}
+    return FileResponse(ROOT / f, media_type=types.get(Path(f).suffix), headers={"Cache-Control": "no-cache"})
+
