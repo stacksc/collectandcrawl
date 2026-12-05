@@ -34,6 +34,7 @@ ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
 AI_MODEL = os.getenv("AI_MODEL", "claude-haiku-5-5")
 AI_PER_USER_DAY = int(os.getenv("AI_PER_USER_DAY", "20"))
 AI_TOTAL_DAY = int(os.getenv("AI_TOTAL_DAY", "300"))
+ADMIN_EMAILS = {e.strip().lower() for e in os.getenv("ADMIN_EMAILS", "").split(",") if e.strip()}
 MAIL_FROM = os.getenv("MAIL_FROM", "Collect & Crawl <login@collectandcrawl.cloud>")
 COOKIE = "cc_session"
 LINK_TTL = 15 * 60
@@ -608,6 +609,31 @@ async def identify(req: Request, resp: Response):
             "remaining": max(0, AI_PER_USER_DAY - used - 1)}
 
 
+# ───────────── owner dashboard: totals only, never individual emails or items ─────────────
+@app.get("/api/admin/stats")
+def admin_stats(req: Request, resp: Response):
+    u = current_user(req, resp)
+    if u["email"].lower() not in ADMIN_EMAILS:
+        raise HTTPException(403, "Not an admin")
+    day = lambda ts: time.strftime("%Y-%m-%d", time.gmtime(ts))
+    with db() as c:
+        one = lambda q, *a: c.execute(q, a).fetchone()[0]
+        signups = {r["d"]: r["n"] for r in c.execute("SELECT strftime('%Y-%m-%d', created, 'unixepoch') d, COUNT(*) n FROM users WHERE created>? GROUP BY d", (now() - 30 * 86400,))}
+        ai = {r["day"]: r["t"] for r in c.execute("SELECT day, SUM(n) t FROM ai_usage WHERE day>=? GROUP BY day", (day(now() - 13 * 86400),))}
+        out = {
+            "users": one("SELECT COUNT(*) FROM users"), "new_7d": one("SELECT COUNT(*) FROM users WHERE created>?", now() - 7 * 86400),
+            "active_sessions": one("SELECT COUNT(DISTINCT user_id) FROM sessions WHERE expires>?", now()),
+            "with_items": one("SELECT COUNT(DISTINCT user_id) FROM items WHERE deleted=0"), "items": one("SELECT COUNT(*) FROM items WHERE deleted=0"),
+            "photos": one("SELECT COUNT(*) FROM photos"), "photo_mb": round(one("SELECT COALESCE(SUM(size),0) FROM photos") / 1e6, 1),
+            "passkey_users": one("SELECT COUNT(DISTINCT user_id) FROM passkeys"), "stars": one("SELECT COUNT(*) FROM stars"),
+            "connected": {r["site"]: r["n"] for r in c.execute("SELECT site, COUNT(*) n FROM api_tokens WHERE expires>? GROUP BY site", (now(),))},
+            "signups": [{"day": day(now() - i * 86400), "n": signups.get(day(now() - i * 86400), 0)} for i in range(29, -1, -1)],
+            "ai": [{"day": day(now() - i * 86400), "n": ai.get(day(now() - i * 86400), 0)} for i in range(13, -1, -1)],
+            "ai_on": bool(ANTHROPIC_API_KEY), "mail_on": bool(RESEND_API_KEY), "db_mb": round(DB_PATH.stat().st_size / 1e6, 2) if DB_PATH.exists() else 0,
+        }
+    return out
+
+
 # ───────────── sync ─────────────
 class SyncItem(BaseModel):
     id: str = Field(min_length=1, max_length=40, pattern=r"^[A-Za-z0-9_-]+$")
@@ -680,7 +706,7 @@ def health():
 
 
 # ───────────── static pages ─────────────
-PAGES = {"connect": "connect.html", "privacy": "privacy.html", "how-it-works": "privacy.html", "": "index.html", "index.html": "index.html", "collection.html": "collection.html", "favicon.svg": "favicon.svg"}
+PAGES = {"admin": "admin.html", "connect": "connect.html", "privacy": "privacy.html", "how-it-works": "privacy.html", "": "index.html", "index.html": "index.html", "collection.html": "collection.html", "favicon.svg": "favicon.svg"}
 
 
 @app.get("/{path:path}", include_in_schema=False)
