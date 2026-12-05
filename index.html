@@ -9,11 +9,11 @@
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Collect & Crawl"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <script>if("serviceWorker"in navigator)addEventListener("load",function(){navigator.serviceWorker.register("/sw.js").catch(function(){})});</script>
-<title>Collect &amp; Crawl · Free finders for collector events</title>
-<meta name="description" content="Free, no-account finders for in-person collector events: card shows, record fairs and more. One web, many branches." />
+<title>Collect &amp; Crawl · Free crawlers for collector events</title>
+<meta name="description" content="Free, no-account crawlers for in-person collector events: card shows, record fairs and more. One web, many branches." />
 <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
 <meta property="og:title" content="Collect &amp; Crawl" />
-<meta property="og:description" content="Free finders for in-person hobbies and places. Pick a branch." />
+<meta property="og:description" content="Free crawlers for in-person hobbies and places. Pick a branch." />
 <style>
   :root { --bg:#0b0f17; --amber:#fbbf24; --cyan:#67e8f9; --muted:#a1a1aa; --line:#3f3f46; }
   * { box-sizing: border-box; }
@@ -58,12 +58,12 @@
 <body>
 <header>
   <h1>Collect <span>&amp;</span> Crawl</h1>
-  <p>Free finders for in-person hobbies and places. Pick a branch and see what's near you.</p>
+  <p>Free crawlers for in-person hobbies and places. Pick a branch and see what's near you.</p>
   <p style="margin-top:14px"><a class="mycol" href="/collection.html">My collection →</a> <a id="who" href="/collection.html" style="margin-left:12px;color:#a1a1aa;font-size:14px">Sign in</a></p>
   <script>fetch("/api/me",{credentials:"same-origin"}).then(function(r){return r.ok?r.json():null}).then(function(m){if(m){var w=document.getElementById("who");w.textContent="Signed in as "+m.email;}}).catch(function(){});</script>
 </header>
 
-<main class="web" aria-label="Finders">
+<main class="web" aria-label="Crawlers">
   <svg viewBox="0 0 900 640" role="group">
     <g class="ring"><circle cx="450" cy="300" r="110"/><circle cx="450" cy="300" r="190"/><circle cx="450" cy="300" r="270"/></g>
     <!-- strands: hub to each branch, ending at the circle edges -->
@@ -104,7 +104,7 @@
   </svg>
 </main>
 
-<section class="list" aria-label="Finders">
+<section class="list" aria-label="Crawlers">
   <a class="card live" href="https://cardcrawl.cloud/"><span class="tag">LIVE</span><b>CardCrawl</b><small>Card shows and auctions near you</small></a>
   <a class="card live" href="https://hauntings.cloud/"><span class="tag">LIVE</span><b>Hauntings</b><small>Reported hauntings and eerie places near you</small></a>
   <a class="card live" href="https://recordcrawl.cloud/"><span class="tag">LIVE</span><b>RecordCrawl</b><small>Record fairs and swap meets near you</small></a>
@@ -113,7 +113,7 @@
   <div class="card"><span class="tag soon">PLANNED</span><b>MineralCrawl</b><small>Gem, mineral and fossil shows</small></div>
 </section>
 
-<footer>Each branch is a free finder: no accounts, no ads, no tracking scripts. Each one only shows you where things are. Dates and details change, so confirm before you go.</footer>
+<footer>Each branch is a free crawler: no accounts, no ads, no tracking scripts. Each one only shows you where things are. Dates and details change, so confirm before you go.</footer>
 <p style="text-align:center;font-size:12px;margin:24px 0"><a href="/about" style="color:#71717a">About</a> · <a href="/privacy" style="color:#71717a">How it works &amp; privacy</a></p>
 </body>
 </html>

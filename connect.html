@@ -1,5 +1,5 @@
 <!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
-<title>Connect a finder | Collect &amp; Crawl</title>
+<title>Connect a crawler | Collect &amp; Crawl</title>
 <style>html{background:#0b0f17}</style><body style="font-family:system-ui;background:#0b0f17;color:#f4f4f5;display:grid;place-items:center;min-height:100vh;margin:0">
 <div style="text-align:center;max-width:380px;padding:20px"><h1 style="margin:0 0 8px">Collect <span style="color:#fbbf24">&amp;</span> Crawl</h1>
 <p id="msg" style="color:#a1a1aa;line-height:1.5"></p><div id="act"></div></div>
@@ -13,7 +13,7 @@ fetch("/api/me", { credentials: "same-origin" }).then(function (r) { if (!r.ok) 
       .then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (j) { location.href = j.return_to; }).catch(function () { m.textContent = "Couldn't connect that site."; });
   });
 }).catch(function () {
-  m.textContent = "Sign in first, then come back to connect " + (site || "a finder") + ".";
+  m.textContent = "Sign in first, then come back to connect " + (site || "a crawler") + ".";
   var l = document.createElement("a"); l.href = "/collection.html"; l.textContent = "Sign in"; l.style.color = "#fbbf24"; a.appendChild(l);
 });
 </script>
