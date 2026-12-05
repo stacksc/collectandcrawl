@@ -31,7 +31,7 @@
   .node circle.dot { fill:#18181b; stroke:var(--line); stroke-width:2; }
   .node.live circle.dot { fill:#3b2a0c; stroke:var(--amber); stroke-width:3; }
   .node.live a:hover circle.dot, .node.live a:focus circle.dot { fill:var(--amber); }
-  .node.soon { opacity:.7; }
+  .node.soon text { opacity:.75; } .node.soon circle.dot { stroke-dasharray:4 5; }
   .badge { font-size:11px; font-weight:700; letter-spacing:.08em; fill:#0b0f17; }
   a { outline:none; }
   a:focus-visible .dot { stroke:var(--cyan); stroke-width:4; }
@@ -53,38 +53,38 @@
 </header>
 
 <main class="web" aria-label="Finders">
-  <svg viewBox="0 0 900 560" role="group">
-    <g class="ring"><circle cx="450" cy="280" r="110"/><circle cx="450" cy="280" r="190"/><circle cx="450" cy="280" r="270"/></g>
-    <!-- strands: hub (450,280) to each branch -->
-    <path class="strand live" d="M450 280 L170 150"/>
-    <path class="strand live" d="M450 280 L730 150"/>
-    <path class="strand live" d="M450 280 L170 420"/>
-    <path class="strand" d="M450 280 L730 420"/>
-    <path class="strand live" d="M450 280 L450 70"/>
-    <path class="flow" d="M450 280 L170 150"/>
-    <path class="flow" style="animation-delay:-1.2s" d="M450 280 L730 150"/>
-    <path class="flow" style="animation-delay:-0.6s" d="M450 280 L170 420"/>
-    <path class="flow" style="animation-delay:-1.8s" d="M450 280 L450 70"/>
-    <circle class="hub-glow" cx="450" cy="280" r="62" fill="#f59e0b" opacity=".25"/>
-    <circle cx="450" cy="280" r="46" fill="#18181b" stroke="#fbbf24" stroke-width="3"/>
-    <text x="450" y="276" text-anchor="middle" font-size="15" font-weight="800" fill="#f4f4f5">Collect</text>
-    <text x="450" y="296" text-anchor="middle" font-size="15" font-weight="800" fill="#fbbf24">&amp; Crawl</text>
+  <svg viewBox="0 0 900 600" role="group">
+    <g class="ring"><circle cx="450" cy="300" r="110"/><circle cx="450" cy="300" r="190"/><circle cx="450" cy="300" r="270"/></g>
+    <!-- strands: hub to each branch, ending at the circle edges -->
+    <path class="strand live" d="M450 254 L450 123"/>
+    <path class="strand live" d="M495 290 L708 242"/>
+    <path class="strand" d="M483 332 L605 448"/>
+    <path class="strand live" d="M417 332 L295 448"/>
+    <path class="strand live" d="M405 290 L192 242"/>
+    <path class="flow" style="animation-delay:-0.0s" d="M450 254 L450 123"/>
+    <path class="flow" style="animation-delay:-0.5s" d="M495 290 L708 242"/>
+    <path class="flow" style="animation-delay:-1.5s" d="M417 332 L295 448"/>
+    <path class="flow" style="animation-delay:-2.0s" d="M405 290 L192 242"/>
+    <circle class="hub-glow" cx="450" cy="300" r="62" fill="#f59e0b" opacity=".25"/>
+    <circle cx="450" cy="300" r="46" fill="#18181b" stroke="#fbbf24" stroke-width="3"/>
+    <text x="450" y="296" text-anchor="middle" font-size="15" font-weight="800" fill="#f4f4f5">Collect</text>
+    <text x="450" y="316" text-anchor="middle" font-size="15" font-weight="800" fill="#fbbf24">&amp; Crawl</text>
 
-    <g class="node live"><a href="https://cardcrawl.cloud/"><circle class="dot" cx="170" cy="150" r="38"/>
-      <text class="t" x="170" y="216" text-anchor="middle">CardCrawl</text><text class="s" x="170" y="238" text-anchor="middle">Card shows &amp; auctions</text>
-      <rect x="140" y="132" width="60" height="22" rx="11" fill="#fbbf24"/><text class="badge" x="170" y="147" text-anchor="middle">LIVE</text></a></g>
-    <g class="node live"><a href="https://hauntings.cloud/"><circle class="dot" cx="730" cy="150" r="38"/>
-      <text class="t" x="730" y="216" text-anchor="middle">Hauntings</text><text class="s" x="730" y="238" text-anchor="middle">Reported hauntings &amp; eerie places</text>
-      <rect x="700" y="132" width="60" height="22" rx="11" fill="#fbbf24"/><text class="badge" x="730" y="147" text-anchor="middle">LIVE</text></a></g>
-    <g class="node live"><a href="https://recordcrawl.cloud/"><circle class="dot" cx="170" cy="420" r="38"/>
-      <text class="t" x="170" y="486" text-anchor="middle">RecordCrawl</text><text class="s" x="170" y="508" text-anchor="middle">Record fairs &amp; swap meets</text>
-      <rect x="140" y="402" width="60" height="22" rx="11" fill="#fbbf24"/><text class="badge" x="170" y="417" text-anchor="middle">LIVE</text></a></g>
-    <g class="node soon"><circle class="dot" cx="730" cy="420" r="38"/>
-      <text class="t" x="730" y="486" text-anchor="middle">MineralCrawl</text><text class="s" x="730" y="508" text-anchor="middle">Gem, mineral &amp; fossil shows</text>
-      <text class="badge" x="730" y="425" text-anchor="middle" style="fill:#a1a1aa">PLANNED</text></g>
-    <g class="node live"><a href="https://bladecrawl.cloud/"><circle class="dot" cx="450" cy="70" r="38"/>
-      <text class="t" x="450" y="136" text-anchor="middle">BladeCrawl</text><text class="s" x="450" y="158" text-anchor="middle">Knife &amp; cutlery shows</text>
-      <rect x="420" y="52" width="60" height="22" rx="11" fill="#fbbf24"/><text class="badge" x="450" y="67" text-anchor="middle">LIVE</text></a></g>
+    <g class="node live"><a href="https://bladecrawl.cloud/"><circle class="dot" cx="450" cy="85" r="38"/>
+      <text class="t" x="506" y="83" text-anchor="start">BladeCrawl</text><text class="s" x="506" y="105" text-anchor="start">Knife &amp; cutlery shows</text>
+      <rect x="420" y="67" width="60" height="22" rx="11" fill="#fbbf24"/><text class="badge" x="450" y="82" text-anchor="middle">LIVE</text></a></g>
+    <g class="node live"><a href="https://hauntings.cloud/"><circle class="dot" cx="745" cy="234" r="38"/>
+      <text class="t" x="745" y="300" text-anchor="middle">Hauntings</text><text class="s" x="745" y="322" text-anchor="middle">Reported hauntings &amp; eerie places</text>
+      <rect x="715" y="216" width="60" height="22" rx="11" fill="#fbbf24"/><text class="badge" x="745" y="231" text-anchor="middle">LIVE</text></a></g>
+    <g class="node soon"><circle class="dot" cx="632" cy="474" r="38"/>
+      <text class="t" x="632" y="540" text-anchor="middle">MineralCrawl</text><text class="s" x="632" y="562" text-anchor="middle">Gem, mineral &amp; fossil shows</text>
+      <text class="badge" x="632" y="479" text-anchor="middle" style="fill:#a1a1aa">PLANNED</text></g>
+    <g class="node live"><a href="https://recordcrawl.cloud/"><circle class="dot" cx="268" cy="474" r="38"/>
+      <text class="t" x="268" y="540" text-anchor="middle">RecordCrawl</text><text class="s" x="268" y="562" text-anchor="middle">Record fairs &amp; swap meets</text>
+      <rect x="238" y="456" width="60" height="22" rx="11" fill="#fbbf24"/><text class="badge" x="268" y="471" text-anchor="middle">LIVE</text></a></g>
+    <g class="node live"><a href="https://cardcrawl.cloud/"><circle class="dot" cx="155" cy="234" r="38"/>
+      <text class="t" x="155" y="300" text-anchor="middle">CardCrawl</text><text class="s" x="155" y="322" text-anchor="middle">Card shows &amp; auctions</text>
+      <rect x="125" y="216" width="60" height="22" rx="11" fill="#fbbf24"/><text class="badge" x="155" y="231" text-anchor="middle">LIVE</text></a></g>
   </svg>
 </main>
 
