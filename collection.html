@@ -69,7 +69,7 @@
 .acct .sm{max-width:110px;min-width:90px;flex:none} .acct .stars{flex-basis:100%;display:grid;gap:6px;margin-top:4px} .acct .star{display:flex;justify-content:space-between;gap:10px;align-items:center;background:#0b0f17;border:1px solid #27272a;border-radius:8px;padding:8px 10px;color:#f4f4f5}
 .acct .star small{color:#a1a1aa;display:block} .acct .star button{padding:4px 9px}
 .acct[hidden]{display:none} .acct input[type=checkbox]{appearance:none;-webkit-appearance:none;width:16px;height:16px;border:1px solid #52525b;border-radius:4px;background:#0b0f17;display:inline-grid;place-content:center;cursor:pointer;padding:0}
-.acct input[type=checkbox]:checked{background:var(--amber);border-color:var(--amber)} .acct input[type=checkbox]:checked::after{content:"";width:4px;height:8px;border:solid #1a1005;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-1px,-1px)}
+.acct input[type=checkbox]:checked{background:var(--amber) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%231a1005' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/12px no-repeat;border-color:var(--amber)}
 .acct .st{flex-basis:100%;font-size:12px}
 
   html { color-scheme: dark; }
@@ -502,6 +502,33 @@
   }
   function schedule() { if (!meta.email) return; clearTimeout(timer); timer = setTimeout(doSync, 1500); }
   var _save = save; save = function () { _save(); schedule(); };
+
+  /* ---------- passkeys (WebAuthn) ---------- */
+  var PK = !!(window.PublicKeyCredential && navigator.credentials);
+  function b2u(b) { b = new Uint8Array(b); var s = ""; for (var i = 0; i < b.length; i++) s += String.fromCharCode(b[i]); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
+  function u2b(u) { u = u.replace(/-/g, "+").replace(/_/g, "/"); while (u.length % 4) u += "="; var s = atob(u), b = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return b.buffer; }
+  function pkAdd(done) {
+    api("/api/passkey/register/options", "POST", {}).then(function (r) {
+      var o = r.options; o.challenge = u2b(o.challenge); o.user.id = u2b(o.user.id);
+      (o.excludeCredentials || []).forEach(function (c) { c.id = u2b(c.id); });
+      return navigator.credentials.create({ publicKey: o }).then(function (cr) {
+        var res = cr.response;
+        return api("/api/passkey/register/verify", "POST", { cid: r.cid, name: /iPhone|iPad/.test(navigator.userAgent) ? "iPhone / iPad" : /Mac/.test(navigator.platform) ? "This Mac" : /Android/.test(navigator.userAgent) ? "Android phone" : "This device",
+          credential: { id: cr.id, rawId: b2u(cr.rawId), type: cr.type, clientExtensionResults: cr.getClientExtensionResults ? cr.getClientExtensionResults() : {},
+            response: { clientDataJSON: b2u(res.clientDataJSON), attestationObject: b2u(res.attestationObject), transports: res.getTransports ? res.getTransports() : [] } } });
+      });
+    }).then(function () { done("Passkey added. Next time, sign in with it.", true); }).catch(function (e) { done(e && e.name === "NotAllowedError" ? "Cancelled." : "Couldn't add a passkey: " + ((e && e.message) || "error"), false); });
+  }
+  function pkLogin(remember, done) {
+    api("/api/passkey/login/options", "POST", {}).then(function (r) {
+      var o = r.options; o.challenge = u2b(o.challenge);
+      return navigator.credentials.get({ publicKey: o }).then(function (cr) {
+        var res = cr.response;
+        return api("/api/passkey/login/verify", "POST", { cid: r.cid, remember: remember, credential: { id: cr.id, rawId: b2u(cr.rawId), type: cr.type, clientExtensionResults: cr.getClientExtensionResults ? cr.getClientExtensionResults() : {},
+          response: { clientDataJSON: b2u(res.clientDataJSON), authenticatorData: b2u(res.authenticatorData), signature: b2u(res.signature), userHandle: res.userHandle ? b2u(res.userHandle) : null } } });
+      });
+    }).then(function (m) { meta.email = m.email; saveMeta(); drawAcct(); doSync(); done(""); }).catch(function (e) { done(e && e.name === "NotAllowedError" ? "Cancelled." : (e && e.message) || "Couldn't sign in with a passkey."); });
+  }
   function drawAcct() {
     var a = $("acct"); a.textContent = "";
     if (meta.email) {
@@ -516,6 +543,7 @@
       [b1, b2, b4, b3].forEach(function (b) { a.appendChild(b); });
     } else {
       a.appendChild(el("span", null, "Sync across devices (optional):"));
+      if (PK) { var pb = el("button", null, "Sign in with a passkey"); pb.onclick = function () { pb.disabled = true; pkLogin(true, function (m) { pb.disabled = false; if (m) setSt(m); }); }; a.appendChild(pb); a.appendChild(el("span", null, "or")); }
       var inp = el("input"); inp.type = "email"; inp.placeholder = "you@example.com"; inp.autocomplete = "email"; a.appendChild(inp);
       var rl = el("label", "rm"), rc = el("input"); rc.type = "checkbox"; rc.checked = true; rl.appendChild(rc); rl.appendChild(document.createTextNode("Keep me signed in")); 
       var b = el("button", null, "Email me a sign-in link");
@@ -538,6 +566,19 @@
     [z, r, sv].forEach(function (x) { a.appendChild(x); }); a.appendChild(msg);
     api("/api/prefs", "GET").then(function (p) { if (p.zip) z.value = p.zip; if (p.radius) r.value = p.radius; }).catch(function () {});
     var box = el("div", "stars"); a.appendChild(box);
+    if (PK) {
+      var pkl = el("div", "stars"); a.appendChild(pkl);
+      var pkRender = function () {
+        pkl.textContent = "";
+        api("/api/passkeys", "GET").then(function (d) {
+          pkl.appendChild(el("span", "st", d.passkeys.length ? "Passkeys (sign in with Face ID, Touch ID or a security key)" : "No passkey yet. Add one to sign in with a tap, no email link needed."));
+          d.passkeys.forEach(function (k) { var row = el("div", "star"), left = el("div"); left.appendChild(el("span", null, k.name)); left.appendChild(el("small", null, "added " + new Date(k.created * 1000).toLocaleDateString()));
+            var rm = el("button", "g", "Remove"); rm.onclick = function () { api("/api/passkeys/" + encodeURIComponent(k.id), "DELETE").then(pkRender); }; row.appendChild(left); row.appendChild(rm); pkl.appendChild(row); });
+          var add = el("button", null, "Add a passkey"); add.style.justifySelf = "start"; add.onclick = function () { add.disabled = true; pkAdd(function (m) { msg.textContent = m; pkRender(); }); }; pkl.appendChild(add);
+        }).catch(function () {});
+      };
+      pkRender();
+    }
     api("/api/connections", "GET").then(function (c) {
       var line = el("span", "st"); line.textContent = c.sites.length ? "Connected: " + c.sites.join(", ") : "No finder connected yet. On a finder site, use Sign in to link it to your account.";
       box.appendChild(line);

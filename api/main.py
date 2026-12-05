@@ -82,6 +82,8 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, email TEXT UNIQUE NOT NULL, created INTEGER NOT NULL, srv INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS links (token_hash TEXT PRIMARY KEY, email TEXT NOT NULL, expires INTEGER NOT NULL, remember INTEGER NOT NULL DEFAULT 1);
 CREATE TABLE IF NOT EXISTS api_tokens (token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, site TEXT NOT NULL, created INTEGER NOT NULL, expires INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS passkeys (id TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, public_key BLOB NOT NULL, sign_count INTEGER NOT NULL DEFAULT 0, name TEXT NOT NULL, created INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS challenges (cid TEXT PRIMARY KEY, challenge BLOB NOT NULL, user_id INTEGER, expires INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS prefs (user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS stars (user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, key TEXT NOT NULL, data TEXT NOT NULL, added INTEGER NOT NULL, PRIMARY KEY (user_id, key));
 CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires INTEGER NOT NULL, ttl INTEGER NOT NULL DEFAULT 15552000);
@@ -101,6 +103,7 @@ def _init() -> None:
             except sqlite3.OperationalError:
                 pass  # column already there
         c.execute("DELETE FROM api_tokens WHERE expires < ?", (now(),))
+        c.execute("DELETE FROM challenges WHERE expires < ?", (now(),))
         c.execute("DELETE FROM links WHERE expires < ?", (now(),))
         c.execute("DELETE FROM sessions WHERE expires < ?", (now(),))
     from . import backup
@@ -368,6 +371,121 @@ def del_star(key: str, req: Request, resp: Response):
     u = current_user(req, resp)
     with db() as c:
         c.execute("DELETE FROM stars WHERE user_id=? AND key=?", (u["id"], key))
+    return {"ok": True}
+
+
+# ───────────── passkeys (WebAuthn): sign in with Face ID / Touch ID / a security key ─────────────
+RP_ID = SITE_URL.split("://", 1)[1].split("/")[0].split(":")[0]
+
+
+def new_challenge(c, user_id: int | None) -> tuple[str, bytes]:
+    cid, ch = secrets.token_urlsafe(24), secrets.token_bytes(32)
+    c.execute("INSERT INTO challenges(cid,challenge,user_id,expires) VALUES(?,?,?,?)", (cid, ch, user_id, now() + 300))
+    return cid, ch
+
+
+def take_challenge(c, cid: str, user_id: int | None) -> bytes:
+    row = c.execute("SELECT * FROM challenges WHERE cid=? AND expires>?", (cid, now())).fetchone()
+    c.execute("DELETE FROM challenges WHERE cid=?", (cid,))  # single use
+    if not row or row["user_id"] != user_id:
+        raise HTTPException(400, "That request expired. Try again.")
+    return row["challenge"]
+
+
+@app.post("/api/passkey/register/options")
+def pk_reg_options(req: Request, resp: Response):
+    from webauthn import generate_registration_options, options_to_json
+    from webauthn.helpers.structs import AuthenticatorSelectionCriteria, PublicKeyCredentialDescriptor, ResidentKeyRequirement, UserVerificationRequirement
+    from webauthn.helpers import base64url_to_bytes
+    same_origin(req)
+    u = current_user(req, resp)
+    with db() as c:
+        if c.execute("SELECT COUNT(*) n FROM passkeys WHERE user_id=?", (u["id"],)).fetchone()["n"] >= 10:
+            raise HTTPException(400, "You already have 10 passkeys. Remove one first.")
+        have = [PublicKeyCredentialDescriptor(id=base64url_to_bytes(r["id"])) for r in c.execute("SELECT id FROM passkeys WHERE user_id=?", (u["id"],))]
+        cid, ch = new_challenge(c, u["id"])
+    opts = generate_registration_options(rp_id=RP_ID, rp_name="Collect & Crawl", user_id=str(u["id"]).encode(), user_name=u["email"], challenge=ch, exclude_credentials=have,
+                                         authenticator_selection=AuthenticatorSelectionCriteria(resident_key=ResidentKeyRequirement.REQUIRED, user_verification=UserVerificationRequirement.PREFERRED))
+    return {"cid": cid, "options": json.loads(options_to_json(opts))}
+
+
+class PkRegIn(BaseModel):
+    cid: str
+    credential: dict
+    name: str = Field(default="Passkey", max_length=40)
+
+
+@app.post("/api/passkey/register/verify")
+def pk_reg_verify(body: PkRegIn, req: Request, resp: Response):
+    from webauthn import verify_registration_response
+    from webauthn.helpers import bytes_to_base64url
+    same_origin(req)
+    u = current_user(req, resp)
+    with db() as c:
+        ch = take_challenge(c, body.cid, u["id"])
+        try:
+            v = verify_registration_response(credential=body.credential, expected_challenge=ch, expected_rp_id=RP_ID, expected_origin=SITE_URL)
+        except Exception:
+            raise HTTPException(400, "Couldn't verify that passkey.")
+        c.execute("INSERT OR REPLACE INTO passkeys(id,user_id,public_key,sign_count,name,created) VALUES(?,?,?,?,?,?)",
+                  (bytes_to_base64url(v.credential_id), u["id"], v.credential_public_key, v.sign_count, body.name.strip() or "Passkey", now()))
+    return {"ok": True}
+
+
+@app.post("/api/passkey/login/options")
+def pk_login_options(req: Request):
+    from webauthn import generate_authentication_options, options_to_json
+    if limited("pko:" + client_ip(req), 60, 3600):
+        raise HTTPException(429, "Too many attempts")
+    with db() as c:
+        cid, ch = new_challenge(c, None)
+    return {"cid": cid, "options": json.loads(options_to_json(generate_authentication_options(rp_id=RP_ID, challenge=ch)))}
+
+
+class PkLoginIn(BaseModel):
+    cid: str
+    credential: dict
+    remember: bool = True
+
+
+@app.post("/api/passkey/login/verify")
+def pk_login_verify(body: PkLoginIn, req: Request, resp: Response):
+    from webauthn import verify_authentication_response
+    if limited("pkv:" + client_ip(req), 30, 3600):
+        raise HTTPException(429, "Too many attempts")
+    same_origin(req)
+    cred_id = str(body.credential.get("id", ""))
+    with db() as c:
+        ch = take_challenge(c, body.cid, None)
+        pk = c.execute("SELECT * FROM passkeys WHERE id=?", (cred_id,)).fetchone()
+        if not pk:
+            raise HTTPException(400, "That passkey isn't registered here.")
+        try:
+            v = verify_authentication_response(credential=body.credential, expected_challenge=ch, expected_rp_id=RP_ID, expected_origin=SITE_URL,
+                                               credential_public_key=bytes(pk["public_key"]), credential_current_sign_count=pk["sign_count"])
+        except Exception:
+            raise HTTPException(400, "Couldn't verify that passkey.")
+        c.execute("UPDATE passkeys SET sign_count=? WHERE id=?", (v.new_sign_count, cred_id))
+        sess, ttl = secrets.token_urlsafe(32), (SESSION_TTL if body.remember else SHORT_TTL)
+        c.execute("INSERT INTO sessions(token_hash,user_id,expires,ttl) VALUES(?,?,?,?)", (h(sess), pk["user_id"], now() + ttl, ttl))
+        email = c.execute("SELECT email FROM users WHERE id=?", (pk["user_id"],)).fetchone()["email"]
+    set_session_cookie(resp, sess, ttl, body.remember)
+    return {"email": email}
+
+
+@app.get("/api/passkeys")
+def pk_list(req: Request, resp: Response):
+    u = current_user(req, resp)
+    with db() as c:
+        return {"passkeys": [dict(r) for r in c.execute("SELECT id, name, created FROM passkeys WHERE user_id=? ORDER BY created", (u["id"],))]}
+
+
+@app.delete("/api/passkeys/{pid}")
+def pk_delete(pid: str, req: Request, resp: Response):
+    same_origin(req)
+    u = current_user(req, resp)
+    with db() as c:
+        c.execute("DELETE FROM passkeys WHERE id=? AND user_id=?", (pid, u["id"]))
     return {"ok": True}
 
 
