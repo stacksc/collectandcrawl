@@ -870,6 +870,14 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
     rl.appendChild(el("span", null, "Email me when a starred show is within a week")); rl.appendChild(sw); c2.appendChild(rl); c2.appendChild(el("p", null, "One email per starred show, with a one-click unsubscribe.")); body.appendChild(c2);
     api("/api/reminders", "GET").then(function (x) { rc.checked = x.enabled; }).catch(function () {});
     rc.onchange = function () { api("/api/reminders", "PUT", { enabled: rc.checked }).then(function () { msg.textContent = rc.checked ? "Reminders on." : "Reminders off."; }).catch(function () { rc.checked = !rc.checked; }); };
+    // weekend digest
+    var c5 = el("div", "sc"); c5.appendChild(el("h3", null, "Weekend digest")); var dl = el("label", "swr"), dsw = el("span", "sw"), dc = el("input"); dc.type = "checkbox"; dsw.appendChild(dc); dsw.appendChild(el("i"));
+    dl.appendChild(el("span", null, "Email me shows near my ZIP every Thursday")); dl.appendChild(dsw); c5.appendChild(dl);
+    var dnote = el("p", null, "Shows this weekend within your saved radius, across every crawler. Only sent when there's something near you. One-click unsubscribe."); c5.appendChild(dnote);
+    var dprev = el("button", "ghost sm", "Send me a preview now"); dprev.style.justifySelf = "start"; c5.appendChild(dprev); body.appendChild(c5);
+    api("/api/digest", "GET").then(function (x) { dc.checked = x.enabled; if (x.zip) dnote.textContent = "Shows this weekend within " + x.radius + " miles of " + x.zip + ", across every crawler. Only sent when there's something near you. One-click unsubscribe."; }).catch(function () {});
+    dc.onchange = function () { api("/api/digest", "PUT", { enabled: dc.checked }).then(function () { msg.textContent = dc.checked ? "Weekend digest on." : "Weekend digest off."; }).catch(function (e) { dc.checked = !dc.checked; msg.textContent = e.message; }); };
+    dprev.onclick = function () { dprev.disabled = true; api("/api/digest/preview", "POST", {}).then(function () { msg.textContent = "Preview sent. Check your inbox."; }).catch(function (e) { msg.textContent = e.message; }).then(function () { dprev.disabled = false; }); };
     // linked crawlers
     var c3 = el("div", "sc"); c3.appendChild(el("h3", null, "Linked crawlers")); var chips = el("div", "chips"); c3.appendChild(chips); body.appendChild(c3);
     api("/api/connections", "GET").then(function (c) {

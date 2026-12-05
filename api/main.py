@@ -108,6 +108,7 @@ CREATE TABLE IF NOT EXISTS feedback (id INTEGER PRIMARY KEY AUTOINCREMENT, creat
 CREATE TABLE IF NOT EXISTS freshness_runs (id INTEGER PRIMARY KEY AUTOINCREMENT, ran INTEGER NOT NULL, report TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS reminders (user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, enabled INTEGER NOT NULL DEFAULT 0, token TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS reminder_log (user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, key TEXT NOT NULL, sent INTEGER NOT NULL, PRIMARY KEY (user_id, key));
+CREATE TABLE IF NOT EXISTS digest (user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, enabled INTEGER NOT NULL DEFAULT 0, token TEXT NOT NULL, last_week TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS prefs (user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS stars (user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, key TEXT NOT NULL, data TEXT NOT NULL, added INTEGER NOT NULL, PRIMARY KEY (user_id, key));
 CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires INTEGER NOT NULL, ttl INTEGER NOT NULL DEFAULT 15552000);
@@ -931,35 +932,136 @@ def run_reminders(today: str | None = None, days: int = 7) -> int:
     return sent
 
 
+# ───────────── weekend digest: Thursday email of shows near your saved ZIP this weekend (opt-in, one-click unsubscribe) ─────────────
+class DigestIn(BaseModel):
+    enabled: bool
+
+
+def _saved_place(c, uid: int):
+    r = c.execute("SELECT data FROM prefs WHERE user_id=?", (uid,)).fetchone()
+    d = json.loads(r["data"]) if r else {}
+    return d.get("zip"), int(d.get("radius") or 50)
+
+
+@app.get("/api/digest")
+def get_digest(req: Request, resp: Response):
+    u = current_user(req, resp)
+    with db() as c:
+        r = c.execute("SELECT enabled FROM digest WHERE user_id=?", (u["id"],)).fetchone()
+        z, rad = _saved_place(c, u["id"])
+    return {"enabled": bool(r and r["enabled"]), "zip": z, "radius": rad}
+
+
+@app.put("/api/digest")
+def put_digest(body: DigestIn, req: Request, resp: Response):
+    same_origin(req)
+    u = current_user(req, resp)
+    with db() as c:
+        if body.enabled and not _saved_place(c, u["id"])[0]:
+            raise HTTPException(400, "Save your ZIP first (Settings above), so we know where to look.")
+        c.execute("INSERT INTO digest(user_id,enabled,token) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET enabled=excluded.enabled", (u["id"], int(body.enabled), secrets.token_urlsafe(18)))
+    return {"enabled": body.enabled}
+
+
+def _weekend_shows(zip_: str, radius: int) -> list[tuple[str, dict]]:
+    import concurrent.futures as cf
+    from urllib.parse import urlencode
+    names = {"cardcrawl.cloud": "CardCrawl", "recordcrawl.cloud": "RecordCrawl", "bladecrawl.cloud": "BladeCrawl", "coincrawl.cloud": "CoinCrawl", "comiccrawl.cloud": "ComicCrawl"}
+
+    def one(site):
+        q = urlencode({"near": zip_, "radius": radius, "when": "weekend", "sort": "date", "limit": 8})
+        try:
+            with urllib.request.urlopen(urllib.request.Request(f"https://{site}/api/search?{q}", headers={"User-Agent": "collectandcrawl-digest/1.0"}), timeout=15) as r:
+                return [(site, h) for h in json.load(r).get("hits", [])]
+        except Exception as e:
+            log.error("digest fetch %s failed: %s", site, type(e).__name__)
+            return []
+    with cf.ThreadPoolExecutor(5) as ex:
+        out = [h for part in ex.map(one, names) for h in part]
+    return sorted(out, key=lambda x: (str(x[1].get("start_date")), x[1].get("distance_mi") or 0))
+
+
+def _digest_text(hits: list, radius: int, link: str) -> str:
+    lines = []
+    for site, h in hits:
+        when = h["start_date"] + (f" to {h['end_date']}" if h.get("end_date") and h["end_date"] != h["start_date"] else "")
+        tag = " (date not yet confirmed with the organizer)" if h.get("source") == "listing" else ""
+        lines.append(f"- {h['name']}: {when}{tag}\n  {h.get('city')}, {h.get('state_abbrev')}" + (f" · {round(h['distance_mi'])} mi away" if h.get("distance_mi") is not None else "") + f"\n  https://{site}/show/{h['id']}")
+    return (f"Shows within {radius} miles of you this weekend:\n\n" + "\n".join(lines) + "\n\nDates change, so confirm with the organizer before you go.\n\n" + link)
+
+
+def run_digest(force_user: int | None = None) -> int:
+    """Send each opted-in user one email per week (or just `force_user`, as a preview). Skips users with nothing near them."""
+    import datetime as dt
+    wk = dt.datetime.now(dt.timezone.utc).strftime("%G-W%V")
+    sent = 0
+    with db() as c:
+        q = "SELECT u.id, u.email, d.token, d.last_week FROM digest d JOIN users u ON u.id=d.user_id WHERE " + ("u.id=?" if force_user else "d.enabled=1 AND d.last_week!=?")
+        for u in c.execute(q, (force_user if force_user else wk,)).fetchall():
+            z, rad = _saved_place(c, u["id"])
+            if not z:
+                continue
+            hits = _weekend_shows(z, rad)
+            if not hits:
+                if force_user:
+                    send_mail(u["email"], "Your weekend digest preview", f"Nothing is listed within {rad} miles of {z} this weekend. If a show is missing, you can suggest one at {SITE_URL}/suggest")
+                    sent += 1
+                continue
+            text = _digest_text(hits, rad, f"Stop these emails: {SITE_URL}/unsubscribe?u={u['id']}&t={u['token']}&k=digest")
+            send_mail(u["email"], f"{len(hits)} show{'s' if len(hits) != 1 else ''} near you this weekend", text)
+            if not force_user:
+                c.execute("UPDATE digest SET last_week=? WHERE user_id=?", (wk, u["id"]))
+            sent += 1
+    return sent
+
+
+@app.post("/api/digest/preview")
+def digest_preview(req: Request, resp: Response):
+    same_origin(req)
+    u = current_user(req, resp)
+    if limited("dgp:" + str(u["id"]), 3, 3600):
+        raise HTTPException(429, "That's enough previews for now. Try again later.")
+    with db() as c:
+        if not _saved_place(c, u["id"])[0]:
+            raise HTTPException(400, "Save your ZIP first, so we know where to look.")
+        if not c.execute("SELECT 1 FROM digest WHERE user_id=?", (u["id"],)).fetchone():
+            c.execute("INSERT INTO digest(user_id,enabled,token) VALUES(?,0,?)", (u["id"], secrets.token_urlsafe(18)))
+    run_digest(force_user=u["id"])
+    return {"ok": True}
+
+
 def _reminder_loop() -> None:
     time.sleep(120)
     while True:
         try:
             if 13 <= time.gmtime().tm_hour <= 15:  # mornings in the US
                 run_reminders()
+                if time.gmtime().tm_wday == 3:  # Thursday
+                    run_digest()
         except Exception as e:
             log.error("reminders failed: %s", type(e).__name__)
         time.sleep(3600)
 
 
 @app.get("/unsubscribe", response_class=HTMLResponse)
-def unsub_page(u: int = 0, t: str = ""):
+def unsub_page(u: int = 0, t: str = "", k: str = ""):
     safe = "".join(ch for ch in t if ch.isalnum() or ch in "-_")[:40]
     return HTMLResponse(f"""<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><meta name=robots content=noindex><title>Unsubscribe</title>
 <style>html{{background:#0b0f17}}</style><body style="font-family:system-ui;color:#f4f4f5;display:grid;place-items:center;min-height:100vh;margin:0"><form method=post action="/api/unsubscribe" style="text-align:center;max-width:340px;padding:20px">
-<h1 style="margin:0 0 8px">Stop reminders?</h1><p style="color:#a1a1aa">We'll stop emailing you about starred shows.</p><input type=hidden name=u value="{int(u)}"><input type=hidden name=t value="{safe}">
+<h1 style="margin:0 0 8px">{'Stop the weekend digest?' if k == 'digest' else 'Stop reminders?'}</h1><p style="color:#a1a1aa">{"We'll stop the weekly email of shows near you." if k == 'digest' else "We'll stop emailing you about starred shows."}</p><input type=hidden name=k value="{'digest' if k == 'digest' else ''}"><input type=hidden name=u value="{int(u)}"><input type=hidden name=t value="{safe}">
 <button style="background:#fbbf24;color:#1a1005;border:0;border-radius:10px;padding:12px 22px;font-weight:700;font-size:16px;cursor:pointer">Unsubscribe</button></form>""", headers={"Cache-Control": "no-store"})
 
 
 @app.post("/api/unsubscribe", response_class=HTMLResponse)
 async def unsub(req: Request):
     form = await req.form()
+    tbl = "digest" if form.get("k") == "digest" else "reminders"  # fixed table names only
     with db() as c:
-        row = c.execute("SELECT token FROM reminders WHERE user_id=?", (int(form.get("u", 0) or 0),)).fetchone()
+        row = c.execute(f"SELECT token FROM {tbl} WHERE user_id=?", (int(form.get("u", 0) or 0),)).fetchone()
         ok = bool(row) and secrets.compare_digest(row["token"], str(form.get("t", "")))
         if ok:
-            c.execute("UPDATE reminders SET enabled=0 WHERE user_id=?", (int(form["u"]),))
-    return HTMLResponse("<!doctype html><meta charset=utf-8><style>html{background:#0b0f17}</style><body style='font-family:system-ui;color:#f4f4f5;padding:40px'>" + ("Done. You won't get more reminders." if ok else "That link isn't valid.") + " <a style='color:#fbbf24' href='/'>Back</a>", status_code=200 if ok else 400)
+            c.execute(f"UPDATE {tbl} SET enabled=0 WHERE user_id=?", (int(form["u"]),))
+    return HTMLResponse("<!doctype html><meta charset=utf-8><style>html{background:#0b0f17}</style><body style='font-family:system-ui;color:#f4f4f5;padding:40px'>" + ("Done. You won't get more of these emails." if ok else "That link isn't valid.") + " <a style='color:#fbbf24' href='/'>Back</a>", status_code=200 if ok else 400)
 
 
 # ───────────── sync ─────────────
