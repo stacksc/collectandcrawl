@@ -180,3 +180,15 @@ def test_meetups(caplog):
             cl.put("/api/meetups", json=g); assert cl.post("/api/meetups/report", json={"id": aid}).status_code == 200
         assert b.get("/api/meetups", params={"site": "cardcrawl.cloud", "show": "s1"}).json()["going"] == 3   # Alice hidden after 3 reports
         assert a.delete("/api/meetups", params={"site": "cardcrawl.cloud", "show": "s1", "kind": "trade"}).status_code == 200
+
+def test_feedback(caplog, monkeypatch):
+    with TestClient(main.app) as c:
+        assert c.post("/api/feedback", json={"message": "hi"}).status_code == 422          # too short
+        assert c.post("/api/feedback", json={"message": "The date is wrong", "source": "cardcrawl.cloud"}).status_code == 200
+        assert c.post("/api/feedback", json={"message": "spam spam", "website": "x"}).json() == {"ok": True}   # honeypot, not stored
+        login(c, caplog, "fb@x.co")
+        assert c.get("/api/admin/feedback").status_code == 403
+        monkeypatch.setattr(main, "ADMIN_EMAILS", {"fb@x.co"})
+        msgs = [i["message"] for i in c.get("/api/admin/feedback").json()["items"]]
+        assert "The date is wrong" in msgs and "spam spam" not in msgs
+        assert c.get("/feedback").status_code == 200
