@@ -212,7 +212,7 @@ def verify_page(token: str = ""):
     """Landing page for the emailed link. A button (not the GET itself) consumes the token, so mail scanners that pre-open links can't burn it."""
     safe = "".join(ch for ch in token if ch.isalnum() or ch in "-_")[:80]
     return HTMLResponse(f"""<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><meta name=robots content=noindex>
-<title>Sign in | Collect &amp; Crawl</title><body style="font-family:system-ui;background:#0b0f17;color:#f4f4f5;display:grid;place-items:center;min-height:100vh;margin:0">
+<title>Sign in | Collect &amp; Crawl</title><style>html{{background:#0b0f17}}</style><body style="font-family:system-ui;background:#0b0f17;color:#f4f4f5;display:grid;place-items:center;min-height:100vh;margin:0">
 <form method=post action="/api/auth/verify" style="text-align:center;max-width:340px;padding:20px"><h1 style="margin:0 0 8px">Collect <span style="color:#fbbf24">&amp;</span> Crawl</h1>
 <p style="color:#a1a1aa">Tap to finish signing in on this device.</p><input type=hidden name=token value="{safe}">
 <button style="background:#fbbf24;color:#1a1005;border:0;border-radius:10px;padding:12px 22px;font-weight:700;font-size:16px;cursor:pointer">Sign in</button></form>""",
