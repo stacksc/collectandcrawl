@@ -805,16 +805,29 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
       });
     }).then(function () { done("Passkey added. Next time, sign in with it.", true); }).catch(function (e) { done(e && e.name === "NotAllowedError" ? "Cancelled." : "Couldn't add a passkey: " + ((e && e.message) || "error"), false); });
   }
-  function pkLogin(remember, done) {
-    api("/api/passkey/login/options", "POST", {}).then(function (r) {
-      var o = r.options; o.challenge = u2b(o.challenge);
-      return navigator.credentials.get({ publicKey: o }).then(function (cr) {
-        var res = cr.response;
-        return api("/api/passkey/login/verify", "POST", { cid: r.cid, remember: remember, credential: { id: cr.id, rawId: b2u(cr.rawId), type: cr.type, clientExtensionResults: cr.getClientExtensionResults ? cr.getClientExtensionResults() : {},
-          response: { clientDataJSON: b2u(res.clientDataJSON), authenticatorData: b2u(res.authenticatorData), signature: b2u(res.signature), userHandle: res.userHandle ? b2u(res.userHandle) : null } } });
-      });
-    }).then(function (m) { meta.email = m.email; saveMeta(); drawAcct(); doSync(); done(""); }).catch(function (e) { done(e && e.name === "NotAllowedError" ? "Cancelled." : (e && e.message) || "Couldn't sign in with a passkey."); });
+  /* iOS Safari only allows the passkey prompt straight from a tap. Waiting on a network call first loses that permission and the
+     browser reports "NotAllowedError", which looks like a cancel. So the options are fetched ahead of time and the tap calls get() at once. */
+  var pkPre = null;
+  function pkPrefetch() {
+    if (!PK || meta.email) return;
+    api("/api/passkey/login/options", "POST", {}).then(function (r) { pkPre = { r: r, t: Date.now() }; }).catch(function () { pkPre = null; });
   }
+  setInterval(function () { if (!pkPre || Date.now() - pkPre.t > 150000) pkPrefetch(); }, 30000);
+  function pkGet(r, remember, done) {
+    var o = r.options; o.challenge = u2b(o.challenge);
+    var ctl = navigator.credentials.get({ publicKey: o });
+    ctl.then(function (cr) {
+      var res = cr.response;
+      return api("/api/passkey/login/verify", "POST", { cid: r.cid, remember: remember, credential: { id: cr.id, rawId: b2u(cr.rawId), type: cr.type, clientExtensionResults: cr.getClientExtensionResults ? cr.getClientExtensionResults() : {},
+        response: { clientDataJSON: b2u(res.clientDataJSON), authenticatorData: b2u(res.authenticatorData), signature: b2u(res.signature), userHandle: res.userHandle ? b2u(res.userHandle) : null } } });
+    }).then(function (m) { meta.email = m.email; saveMeta(); drawAcct(); doSync(); done(""); })
+      .catch(function (e) { pkPre = null; pkPrefetch(); done(e && e.name === "NotAllowedError" ? "No passkey was used. If you have one on this phone, tap again; otherwise sign in with the email link, then add a passkey in Settings." : (e && e.name === "SecurityError") ? "Open collectandcrawl.cloud directly to use a passkey." : (e && e.message) || "Couldn't sign in with a passkey."); });
+  }
+  function pkLogin(remember, done) {
+    if (pkPre && Date.now() - pkPre.t < 240000) { var r = pkPre.r; pkPre = null; return pkGet(r, remember, done); }  // fast path: still inside the tap
+    api("/api/passkey/login/options", "POST", {}).then(function (r) { pkGet(r, remember, done); }).catch(function (e) { done((e && e.message) || "Couldn't start passkey sign-in."); });
+  }
+  pkPrefetch();
   function mkMenu(label, entries) {
     var w = el("div", "mn"), b = el("button", "ghost sm", label); b.type = "button"; b.setAttribute("aria-haspopup", "true"); var ul = el("ul");
     entries.forEach(function (e) { var li = el("li"), x = el("button", e[2] ? "dg" : null, e[0]); x.type = "button"; x.onclick = function () { w.classList.remove("open"); e[1](); }; li.appendChild(x); ul.appendChild(li); });
