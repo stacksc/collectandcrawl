@@ -15,7 +15,10 @@
 <button id="b">Send</button><div id="err" role="alert"></div></form>
 <div id="done"><b>Thank you.</b> We read every message. <a href="/">Back to the finders</a></div></div>
 <script>
-var from=(new URLSearchParams(location.search).get("from")||"").slice(0,60);
+var q=new URLSearchParams(location.search), from=(q.get("from")||"").slice(0,60), kind=q.get("kind"), showId=(q.get("show")||"").slice(0,90), showName=(q.get("name")||"").slice(0,120);
+var ta=document.getElementById("m");
+if(kind==="suggest"){document.querySelector("h1").textContent="Suggest a show";document.querySelector(".sub").textContent="Know a show we're missing? Tell us what you know. The organizer's own page is the most useful thing to include.";ta.value="Show name:\nDate(s):\nCity, state:\nOrganizer page or link:\n";ta.placeholder="";}
+if(showId){document.querySelector("h1").textContent="Report a problem";document.querySelector(".sub").textContent="What's wrong with this listing? A wrong date, a closed venue, a dead link?";ta.value="About: "+(showName||showId)+" ("+showId+")\n\nWhat's wrong:\n";}
 document.getElementById("f").onsubmit=function(e){e.preventDefault();var b=document.getElementById("b");b.disabled=true;document.getElementById("err").textContent="";
  fetch("/api/feedback",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message:document.getElementById("m").value,contact:document.getElementById("c").value,source:from,website:document.getElementById("w").value})})
  .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.detail||"Couldn't send");})}).then(function(){document.getElementById("f").style.display="none";document.getElementById("done").style.display="block"})
