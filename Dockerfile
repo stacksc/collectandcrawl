@@ -4,7 +4,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY api ./api
-COPY index.html collection.html favicon.svg ./
+COPY index.html collection.html connect.html privacy.html favicon.svg ./
 RUN useradd -u 10001 -m app && mkdir -p /data && chown app /data
 USER app
 EXPOSE 8080

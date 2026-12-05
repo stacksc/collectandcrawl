@@ -65,6 +65,11 @@
 .acct input{background:#0b0f17;border:1px solid #3f3f46;color:#f4f4f5;border-radius:8px;padding:8px 10px;font-size:14px;min-width:200px;flex:1}
 .acct button{background:#fbbf24;color:#1a1005;border:0;border-radius:8px;padding:8px 12px;font-weight:700;cursor:pointer;font-size:13px}
 .acct button.g{background:transparent;color:#a1a1aa;border:1px solid #3f3f46;font-weight:500}
+.acct label.rm{display:flex;align-items:center;gap:6px;margin:0;font-size:13px;color:#a1a1aa} .acct label.rm input{width:auto;min-width:0;flex:none}
+.acct .sm{max-width:110px;min-width:90px;flex:none} .acct .stars{flex-basis:100%;display:grid;gap:6px;margin-top:4px} .acct .star{display:flex;justify-content:space-between;gap:10px;align-items:center;background:#0b0f17;border:1px solid #27272a;border-radius:8px;padding:8px 10px;color:#f4f4f5}
+.acct .star small{color:#a1a1aa;display:block} .acct .star button{padding:4px 9px}
+.acct[hidden]{display:none} .acct input[type=checkbox]{appearance:none;-webkit-appearance:none;width:16px;height:16px;border:1px solid #52525b;border-radius:4px;background:#0b0f17;display:inline-grid;place-content:center;cursor:pointer;padding:0}
+.acct input[type=checkbox]:checked{background:var(--amber);border-color:var(--amber)} .acct input[type=checkbox]:checked::after{content:"";width:4px;height:8px;border:solid #1a1005;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-1px,-1px)}
 .acct .st{flex-basis:100%;font-size:12px}
 
   html { color-scheme: dark; }
@@ -92,6 +97,7 @@
   <p class="sub">Keep track of what you own and what you're hunting for, across every hobby. It lives on this device by default: no account needed, and photos are shrunk and stored here. Optionally sign in with your email to keep your list in sync across devices (photos stay on the device, so back those up).</p>
 
   <div id="acct" class="acct"></div>
+  <div id="acct2" class="acct" hidden></div>
   <div id="remind" hidden></div>
   <div class="stats" id="stats"></div>
 
@@ -501,24 +507,52 @@
     if (meta.email) {
       a.appendChild(el("span", null, "Signed in as " + meta.email));
       var b1 = el("button", null, "Sync now"); b1.onclick = doSync;
+      var b4 = el("button", "g", "Sign out everywhere"); b4.onclick = function () { ask("Sign out of all devices and disconnect every finder site?", "Sign out everywhere", function () { api("/api/auth/logout-all", "POST", {}).catch(function () {}).then(function () { meta.email = null; meta.since = 0; meta.h = {}; saveMeta(); drawAcct(); }); }); };
       var b2 = el("button", "g", "Sign out"); b2.onclick = function () { api("/api/auth/logout", "POST", {}).catch(function () {}).then(function () { meta.email = null; meta.since = 0; meta.h = {}; saveMeta(); drawAcct(); }); };
       var b3 = el("button", "g", "Delete account"); b3.onclick = function () {
         ask("Delete your account and the copy of your list on the server? Items on this device stay.", "Delete account", function () {
           api("/api/account", "DELETE").then(function () { meta.email = null; meta.since = 0; meta.h = {}; saveMeta(); drawAcct(); }); });
       };
-      [b1, b2, b3].forEach(function (b) { a.appendChild(b); });
+      [b1, b2, b4, b3].forEach(function (b) { a.appendChild(b); });
     } else {
       a.appendChild(el("span", null, "Sync across devices (optional):"));
       var inp = el("input"); inp.type = "email"; inp.placeholder = "you@example.com"; inp.autocomplete = "email"; a.appendChild(inp);
+      var rl = el("label", "rm"), rc = el("input"); rc.type = "checkbox"; rc.checked = true; rl.appendChild(rc); rl.appendChild(document.createTextNode("Keep me signed in")); 
       var b = el("button", null, "Email me a sign-in link");
       b.onclick = function () {
         b.disabled = true;
-        api("/api/auth/request", "POST", { email: inp.value }).then(function () { setSt("Check your inbox for the link (valid 15 minutes). Open it on this device."); }).catch(function (e) { setSt(e.message); }).then(function () { b.disabled = false; });
+        api("/api/auth/request", "POST", { email: inp.value, remember: rc.checked }).then(function () { setSt("Check your inbox for the link (valid 15 minutes). Open it on this device."); }).catch(function (e) { setSt(e.message); }).then(function () { b.disabled = false; });
       };
-      a.appendChild(b);
+      a.appendChild(b); a.appendChild(rl);
+      var pv = el("span", "st"); pv.appendChild(document.createTextNode("Unticked is for shared computers (signed out after a day). ")); var pa = el("a", null, "Privacy"); pa.href = "/privacy"; pv.appendChild(pa); a.appendChild(pv);
     }
     var st = el("span", "st"); st.id = "acst"; a.appendChild(st);
   }
+  function drawSettings() {
+    var a = $("acct2"); a.textContent = ""; a.hidden = !meta.email; if (!meta.email) return;
+    a.appendChild(el("span", null, "Finder settings:"));
+    var z = el("input", "sm"); z.placeholder = "ZIP"; z.maxLength = 5; z.inputMode = "numeric"; z.setAttribute("aria-label", "Home ZIP");
+    var r = el("input", "sm"); r.type = "number"; r.placeholder = "Miles"; r.min = 1; r.max = 1000; r.setAttribute("aria-label", "Search radius in miles");
+    var sv = el("button", null, "Save"), msg = el("span", "st");
+    sv.onclick = function () { api("/api/prefs", "PUT", { zip: z.value || null, radius: r.value ? parseInt(r.value, 10) : null }).then(function () { msg.textContent = "Saved. Connected finders will use these."; }).catch(function () { msg.textContent = "Enter a 5-digit ZIP and a radius from 1 to 1000."; }); };
+    [z, r, sv].forEach(function (x) { a.appendChild(x); }); a.appendChild(msg);
+    api("/api/prefs", "GET").then(function (p) { if (p.zip) z.value = p.zip; if (p.radius) r.value = p.radius; }).catch(function () {});
+    var box = el("div", "stars"); a.appendChild(box);
+    api("/api/connections", "GET").then(function (c) {
+      var line = el("span", "st"); line.textContent = c.sites.length ? "Connected: " + c.sites.join(", ") : "No finder connected yet. On a finder site, use Sign in to link it to your account.";
+      box.appendChild(line);
+    }).catch(function () {});
+    api("/api/stars", "GET").then(function (d) {
+      if (!d.stars.length) return; box.appendChild(el("span", "st", "Starred shows"));
+      d.stars.forEach(function (x) {
+        var row = el("div", "star"), left = el("div"); var t = el("span", null, x.name); left.appendChild(t);
+        left.appendChild(el("small", null, [x.date, x.place, x.site].filter(Boolean).join(" · ")));
+        var rm = el("button", "g", "Remove"); rm.onclick = function () { api("/api/stars/" + encodeURIComponent(x.key), "DELETE").then(function () { row.remove(); }); };
+        row.appendChild(left); row.appendChild(rm); box.appendChild(row);
+      });
+    }).catch(function () {});
+  }
+  var _draw = drawAcct; drawAcct = function () { _draw(); drawSettings(); };
   drawAcct();
   api("/api/me", "GET").then(function (m) { meta.email = m.email; saveMeta(); drawAcct(); doSync(); }).catch(function (e) { if (e.status === 401 && meta.email) { meta.email = null; saveMeta(); drawAcct(); } });
   ['hobby', 'status', 'fh', 'fs'].forEach(function (id) { skin($(id)); });
