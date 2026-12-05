@@ -199,7 +199,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
 <div id="box" hidden role="dialog" aria-modal="true" aria-label="Photos"><button type="button" id="boxx" class="ghost">Close ✕</button><div id="boxin"></div></div>
 <script>
 (function () {
-  var HOBBIES = { cards: "Cards", records: "Records", coins: "Coins & currency", knives: "Knives", minerals: "Minerals & fossils", hauntings: "Hauntings & oddities", other: "Other" };
+  var HOBBIES = { cards: "Cards", records: "Records", coins: "Coins & currency", knives: "Knives", comics: "Comics & toys", minerals: "Minerals & fossils", hauntings: "Hauntings & oddities", other: "Other" };
   var KEY = "collectandcrawl.collection.v1", BK = "collectandcrawl.lastbackup";
   var items = [];
   try { items = JSON.parse(localStorage.getItem(KEY) || "[]"); } catch (e) { items = []; }
@@ -611,7 +611,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
   function hobbyOf(v, def) {
     v = String(v || "").toLowerCase();
     if (/card|pok|sport|tcg/.test(v)) return "cards"; if (/record|vinyl|\blp\b|album|45/.test(v)) return "records"; if (/coin|currency|bill|banknote|note|bullion/.test(v)) return "coins";
-    if (/knif|knive|blade|sword/.test(v)) return "knives"; if (/mineral|fossil|rock|gem/.test(v)) return "minerals"; if (/haunt|odd|paranormal/.test(v)) return "hauntings";
+    if (/knif|knive|blade|sword/.test(v)) return "knives"; if (/comic|manga|toy|figure|funko/.test(v)) return "comics"; if (/mineral|fossil|rock|gem/.test(v)) return "minerals"; if (/haunt|odd|paranormal/.test(v)) return "hauntings";
     return HOBBIES[v] ? v : def;
   }
   function csvImport(text) {
