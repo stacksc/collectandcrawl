@@ -94,6 +94,11 @@ CREATE TABLE IF NOT EXISTS passkeys (id TEXT PRIMARY KEY, user_id INTEGER NOT NU
 CREATE TABLE IF NOT EXISTS challenges (cid TEXT PRIMARY KEY, challenge BLOB NOT NULL, user_id INTEGER, expires INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS photos (user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, id TEXT NOT NULL, size INTEGER NOT NULL, created INTEGER NOT NULL, PRIMARY KEY (user_id, id));
 CREATE TABLE IF NOT EXISTS ai_usage (user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, day TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (user_id, day));
+CREATE TABLE IF NOT EXISTS profiles (user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, name TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS meetups (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, site TEXT NOT NULL, show_id TEXT NOT NULL,
+  kind TEXT NOT NULL, text TEXT NOT NULL DEFAULT '', expires INTEGER NOT NULL, created INTEGER NOT NULL, hidden INTEGER NOT NULL DEFAULT 0, UNIQUE (user_id, site, show_id, kind));
+CREATE INDEX IF NOT EXISTS meetups_show ON meetups(site, show_id);
+CREATE TABLE IF NOT EXISTS reports (meetup_id INTEGER NOT NULL, reporter INTEGER NOT NULL, created INTEGER NOT NULL, PRIMARY KEY (meetup_id, reporter));
 CREATE TABLE IF NOT EXISTS prefs (user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS stars (user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, key TEXT NOT NULL, data TEXT NOT NULL, added INTEGER NOT NULL, PRIMARY KEY (user_id, key));
 CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires INTEGER NOT NULL, ttl INTEGER NOT NULL DEFAULT 15552000);
@@ -114,6 +119,7 @@ def _init() -> None:
                 pass  # column already there
         c.execute("DELETE FROM api_tokens WHERE expires < ?", (now(),))
         c.execute("DELETE FROM challenges WHERE expires < ?", (now(),))
+        c.execute("DELETE FROM meetups WHERE expires < ?", (now(),))
         c.execute("DELETE FROM links WHERE expires < ?", (now(),))
         c.execute("DELETE FROM sessions WHERE expires < ?", (now(),))
     from . import backup
@@ -625,13 +631,134 @@ def admin_stats(req: Request, resp: Response):
             "active_sessions": one("SELECT COUNT(DISTINCT user_id) FROM sessions WHERE expires>?", now()),
             "with_items": one("SELECT COUNT(DISTINCT user_id) FROM items WHERE deleted=0"), "items": one("SELECT COUNT(*) FROM items WHERE deleted=0"),
             "photos": one("SELECT COUNT(*) FROM photos"), "photo_mb": round(one("SELECT COALESCE(SUM(size),0) FROM photos") / 1e6, 1),
-            "passkey_users": one("SELECT COUNT(DISTINCT user_id) FROM passkeys"), "stars": one("SELECT COUNT(*) FROM stars"),
+            "passkey_users": one("SELECT COUNT(DISTINCT user_id) FROM passkeys"), "meetups": one("SELECT COUNT(*) FROM meetups WHERE expires>?", now()), "reported": one("SELECT COUNT(*) FROM meetups WHERE hidden=1"), "stars": one("SELECT COUNT(*) FROM stars"),
             "connected": {r["site"]: r["n"] for r in c.execute("SELECT site, COUNT(*) n FROM api_tokens WHERE expires>? GROUP BY site", (now(),))},
             "signups": [{"day": day(now() - i * 86400), "n": signups.get(day(now() - i * 86400), 0)} for i in range(29, -1, -1)],
             "ai": [{"day": day(now() - i * 86400), "n": ai.get(day(now() - i * 86400), 0)} for i in range(13, -1, -1)],
             "ai_on": bool(ANTHROPIC_API_KEY), "mail_on": bool(RESEND_API_KEY), "db_mb": round(DB_PATH.stat().st_size / 1e6, 2) if DB_PATH.exists() else 0,
         }
     return out
+
+
+# ───────────── show meetups: "going" and "bringing for trade" (no messaging, no links, anonymous display names) ─────────────
+NAME_RE = r"^[A-Za-z0-9][A-Za-z0-9 ._-]{1,23}$"
+BAD_TEXT = re.compile(r"(https?:|www\.|\.com\b|\.net\b|\.org\b|[\w.+-]+@[\w-]+\.[\w.]+)", re.I)
+MAX_MEETUPS = 30
+HIDE_AFTER = 3  # distinct reports
+
+
+class ProfileIn(BaseModel):
+    name: str = Field(max_length=24)
+
+
+@app.get("/api/profile")
+def get_profile(req: Request, resp: Response):
+    u = current_user(req, resp)
+    with db() as c:
+        r = c.execute("SELECT name FROM profiles WHERE user_id=?", (u["id"],)).fetchone()
+    return {"name": r["name"] if r else None}
+
+
+@app.put("/api/profile")
+def put_profile(body: ProfileIn, req: Request, resp: Response):
+    same_origin(req)
+    u = current_user(req, resp)
+    name = body.name.strip()
+    if not re.match(NAME_RE, name) or "@" in name or BAD_TEXT.search(name):
+        raise HTTPException(400, "Use 2 to 24 letters, numbers or spaces. No emails or links.")
+    with db() as c:
+        if c.execute("SELECT 1 FROM profiles WHERE lower(name)=lower(?) AND user_id<>?", (name, u["id"])).fetchone():
+            raise HTTPException(409, "That name is taken.")
+        c.execute("INSERT INTO profiles(user_id,name) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET name=excluded.name", (u["id"], name))
+    return {"name": name}
+
+
+class MeetupIn(BaseModel):
+    site: str
+    show: str = Field(pattern=KEY_RE, max_length=80)
+    kind: str = Field(pattern=r"^(going|trade)$")
+    text: str = Field(default="", max_length=140)
+    end_date: str = Field(pattern=r"^\d{4}-\d\d-\d\d$")
+
+
+def _expiry(end_date: str) -> int:
+    import calendar
+    y, mo, d = (int(x) for x in end_date.split("-"))
+    try:
+        ts = calendar.timegm((y, mo, d, 0, 0, 0)) + 2 * 86400
+    except Exception:
+        raise HTTPException(400, "Bad date")
+    if ts < now() or ts > now() + 500 * 86400:
+        raise HTTPException(400, "That show isn't upcoming.")
+    return ts
+
+
+@app.put("/api/meetups")
+def put_meetup(body: MeetupIn, req: Request, resp: Response):
+    same_origin(req)
+    u = current_user(req, resp)
+    if body.site not in SITES:
+        raise HTTPException(400, "Unknown site")
+    text = re.sub(r"[\x00-\x1f]", " ", body.text).strip()
+    if BAD_TEXT.search(text):
+        raise HTTPException(400, "No links or email addresses, please. Say where to find you at the show instead.")
+    if limited("mw:%d" % u["id"], 40, 3600):
+        raise HTTPException(429, "Slow down a little.")
+    with db() as c:
+        if not c.execute("SELECT 1 FROM profiles WHERE user_id=?", (u["id"],)).fetchone():
+            raise HTTPException(400, "Pick a display name first.")
+        n = c.execute("SELECT COUNT(*) n FROM meetups WHERE user_id=?", (u["id"],)).fetchone()["n"]
+        have = c.execute("SELECT 1 FROM meetups WHERE user_id=? AND site=? AND show_id=? AND kind=?", (u["id"], body.site, body.show, body.kind)).fetchone()
+        if not have and n >= MAX_MEETUPS:
+            raise HTTPException(413, "You have too many active entries. Remove some first.")
+        c.execute("INSERT INTO meetups(user_id,site,show_id,kind,text,expires,created) VALUES(?,?,?,?,?,?,?) ON CONFLICT(user_id,site,show_id,kind) DO UPDATE SET text=excluded.text, expires=excluded.expires, hidden=0",
+                  (u["id"], body.site, body.show, body.kind, text, _expiry(body.end_date), now()))
+    return {"ok": True}
+
+
+@app.delete("/api/meetups")
+def del_meetup(site: str, show: str, kind: str, req: Request, resp: Response):
+    same_origin(req)
+    u = current_user(req, resp)
+    with db() as c:
+        c.execute("DELETE FROM meetups WHERE user_id=? AND site=? AND show_id=? AND kind=?", (u["id"], site, show, kind))
+    return {"ok": True}
+
+
+@app.get("/api/meetups")
+def get_meetups(site: str, show: str, req: Request, resp: Response):
+    """Counts for everyone signed in. Names and notes are shown only to people who are also marked as going."""
+    u = current_user(req, resp)
+    with db() as c:
+        rows = c.execute("SELECT m.id, m.user_id, m.kind, m.text, p.name FROM meetups m JOIN profiles p ON p.user_id=m.user_id WHERE m.site=? AND m.show_id=? AND m.hidden=0 AND m.expires>? ORDER BY m.created",
+                         (site, show, now())).fetchall()
+    mine = {r["kind"]: r["text"] for r in rows if r["user_id"] == u["id"]}
+    going = [r for r in rows if r["kind"] == "going"]
+    out = {"going": len(going), "trade": sum(1 for r in rows if r["kind"] == "trade"), "me": {"going": "going" in mine, "trade": mine.get("trade"), "note": mine.get("going", "")}, "people": None}
+    if "going" in mine:
+        trade = {r["user_id"]: r["text"] for r in rows if r["kind"] == "trade"}
+        out["people"] = [{"id": r["id"], "name": r["name"], "note": r["text"], "trade": trade.get(r["user_id"], ""), "mine": r["user_id"] == u["id"]} for r in going]
+    return out
+
+
+class ReportIn(BaseModel):
+    id: int
+
+
+@app.post("/api/meetups/report")
+def report_meetup(body: ReportIn, req: Request, resp: Response):
+    same_origin(req)
+    u = current_user(req, resp)
+    if limited("rp:%d" % u["id"], 20, 3600):
+        raise HTTPException(429, "Too many reports.")
+    with db() as c:
+        row = c.execute("SELECT user_id FROM meetups WHERE id=?", (body.id,)).fetchone()
+        if not row or row["user_id"] == u["id"]:
+            raise HTTPException(404, "Not found")
+        c.execute("INSERT OR IGNORE INTO reports(meetup_id,reporter,created) VALUES(?,?,?)", (body.id, u["id"], now()))
+        if c.execute("SELECT COUNT(*) n FROM reports WHERE meetup_id=?", (body.id,)).fetchone()["n"] >= HIDE_AFTER:
+            c.execute("UPDATE meetups SET hidden=1 WHERE id=?", (body.id,))
+    return {"ok": True}
 
 
 # ───────────── sync ─────────────

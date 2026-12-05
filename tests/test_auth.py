@@ -155,3 +155,28 @@ def test_admin_dashboard(caplog, monkeypatch):
         d = c.get("/api/admin/stats").json()
         assert d["users"] >= 1 and len(d["signups"]) == 30 and "email" not in str(d).lower().replace("email (", "")
         assert c.get("/admin").status_code == 200
+
+def test_meetups(caplog):
+    with TestClient(main.app) as a, TestClient(main.app) as b, TestClient(main.app) as c3, TestClient(main.app) as c4:
+        for cl, em in ((a, "m1@x.co"), (b, "m2@x.co"), (c3, "m3@x.co"), (c4, "m4@x.co")):
+            login(cl, caplog, em)
+        g = {"site": "cardcrawl.cloud", "show": "s1", "kind": "going", "text": "Table 14", "end_date": "2027-03-14"}
+        assert a.put("/api/meetups", json=g).status_code == 400            # no display name yet
+        assert a.put("/api/profile", json={"name": "a@b.co"}).status_code == 400
+        assert a.put("/api/profile", json={"name": "Alice"}).status_code == 200
+        assert b.put("/api/profile", json={"name": "alice"}).status_code == 409  # taken (case-insensitive)
+        b.put("/api/profile", json={"name": "Bob"}); c3.put("/api/profile", json={"name": "Cy"}); c4.put("/api/profile", json={"name": "Di"})
+        assert a.put("/api/meetups", json={**g, "text": "see me at http://x.io"}).status_code == 400
+        assert a.put("/api/meetups", json={**g, "end_date": "2001-01-01"}).status_code == 400
+        assert a.put("/api/meetups", json=g).status_code == 200
+        assert a.put("/api/meetups", json={**g, "kind": "trade", "text": "Jordan rookies, Pokemon"}).status_code == 200
+        assert b.put("/api/meetups", json=g).status_code == 200
+        r = b.get("/api/meetups", params={"site": "cardcrawl.cloud", "show": "s1"}).json()
+        assert r["going"] == 2 and r["trade"] == 1 and {p["name"] for p in r["people"]} == {"Alice", "Bob"}
+        r = c3.get("/api/meetups", params={"site": "cardcrawl.cloud", "show": "s1"}).json()
+        assert r["going"] == 2 and r["people"] is None                     # not going: counts only, no names
+        aid = next(p["id"] for p in b.get("/api/meetups", params={"site": "cardcrawl.cloud", "show": "s1"}).json()["people"] if p["name"] == "Alice")
+        for cl in (b, c3, c4):
+            cl.put("/api/meetups", json=g); assert cl.post("/api/meetups/report", json={"id": aid}).status_code == 200
+        assert b.get("/api/meetups", params={"site": "cardcrawl.cloud", "show": "s1"}).json()["going"] == 3   # Alice hidden after 3 reports
+        assert a.delete("/api/meetups", params={"site": "cardcrawl.cloud", "show": "s1", "kind": "trade"}).status_code == 200
