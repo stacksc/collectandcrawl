@@ -143,7 +143,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
 </head>
 <body>
 <div class="wrap">
-  <div class="top"><a class="home" href="/">Collect <span>&amp;</span> Crawl</a><a href="/">← Back to the finders</a></div>
+  <div class="top"><a class="home" href="/">Collect <span>&amp;</span> Crawl</a><a href="/">← Back to the crawlers</a></div>
   <h1>My collection</h1>
   <p class="sub">What you own and what you're hunting, across every hobby. It stays on this device unless you sign in to sync it across your devices.</p>
 
@@ -830,7 +830,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
       var b1 = el("button", "sm", "Sync now"); b1.onclick = doSync; a.appendChild(b1);
       a.appendChild(mkMenu("Account", [
         ["Sign out", function () { api("/api/auth/logout", "POST", {}).catch(function () {}).then(resetSession); }],
-        ["Sign out everywhere", function () { ask("Sign out of all devices and disconnect every finder site?", "Sign out everywhere", function () { api("/api/auth/logout-all", "POST", {}).catch(function () {}).then(resetSession); }); }],
+        ["Sign out everywhere", function () { ask("Sign out of all devices and disconnect every crawler site?", "Sign out everywhere", function () { api("/api/auth/logout-all", "POST", {}).catch(function () {}).then(resetSession); }); }],
         ["Delete account", function () { ask("Delete your account and the copy of your list on the server? Items on this device stay.", "Delete account", function () { api("/api/account", "DELETE").then(resetSession); }); }, true]]));
     } else {
       a.appendChild(el("span", null, "Sync across devices (optional):"));
@@ -855,23 +855,23 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
     var body = el("div", "setbody"); body.hidden = !setOpen; a.appendChild(body);
     hd.onclick = function () { setOpen = !setOpen; hd.setAttribute("aria-expanded", String(setOpen)); body.hidden = !setOpen; };
     var msg = el("p"); msg.setAttribute("aria-live", "polite");
-    // finder defaults
-    var c1 = el("div", "sc"); c1.appendChild(el("h3", null, "Finder defaults")); var row = el("div", "inl");
+    // crawler defaults
+    var c1 = el("div", "sc"); c1.appendChild(el("h3", null, "Crawler defaults")); var row = el("div", "inl");
     var z = el("input"); z.placeholder = "Home ZIP"; z.maxLength = 5; z.inputMode = "numeric"; z.setAttribute("aria-label", "Home ZIP");
     var r = el("input"); r.type = "number"; r.placeholder = "Miles"; r.min = 1; r.max = 1000; r.setAttribute("aria-label", "Search radius in miles"); r.style.maxWidth = "90px";
     var sv = el("button", "sm", "Save");
-    sv.onclick = function () { api("/api/prefs", "PUT", { zip: z.value || null, radius: r.value ? parseInt(r.value, 10) : null }).then(function () { msg.textContent = "Saved. Linked finders will use these."; sum.textContent = z.value ? "ZIP " + z.value + (r.value ? " · " + r.value + " mi" : "") : ""; }).catch(function () { msg.textContent = "Enter a 5-digit ZIP and a radius from 1 to 1000."; }); };
-    row.appendChild(z); row.appendChild(r); row.appendChild(sv); c1.appendChild(row); c1.appendChild(el("p", null, "Used as the starting search on every finder you link.")); c1.appendChild(msg); body.appendChild(c1);
+    sv.onclick = function () { api("/api/prefs", "PUT", { zip: z.value || null, radius: r.value ? parseInt(r.value, 10) : null }).then(function () { msg.textContent = "Saved. Linked crawlers will use these."; sum.textContent = z.value ? "ZIP " + z.value + (r.value ? " · " + r.value + " mi" : "") : ""; }).catch(function () { msg.textContent = "Enter a 5-digit ZIP and a radius from 1 to 1000."; }); };
+    row.appendChild(z); row.appendChild(r); row.appendChild(sv); c1.appendChild(row); c1.appendChild(el("p", null, "Used as the starting search on every crawler you link.")); c1.appendChild(msg); body.appendChild(c1);
     api("/api/prefs", "GET").then(function (p) { if (p.zip) z.value = p.zip; if (p.radius) r.value = p.radius; sum.textContent = p.zip ? "ZIP " + p.zip + (p.radius ? " · " + p.radius + " mi" : "") : ""; }).catch(function () {});
     // reminders
     var c2 = el("div", "sc"); c2.appendChild(el("h3", null, "Reminders")); var rl = el("label", "swr"), sw = el("span", "sw"), rc = el("input"); rc.type = "checkbox"; sw.appendChild(rc); sw.appendChild(el("i"));
     rl.appendChild(el("span", null, "Email me when a starred show is within a week")); rl.appendChild(sw); c2.appendChild(rl); c2.appendChild(el("p", null, "One email per starred show, with a one-click unsubscribe.")); body.appendChild(c2);
     api("/api/reminders", "GET").then(function (x) { rc.checked = x.enabled; }).catch(function () {});
     rc.onchange = function () { api("/api/reminders", "PUT", { enabled: rc.checked }).then(function () { msg.textContent = rc.checked ? "Reminders on." : "Reminders off."; }).catch(function () { rc.checked = !rc.checked; }); };
-    // linked finders
-    var c3 = el("div", "sc"); c3.appendChild(el("h3", null, "Linked finders")); var chips = el("div", "chips"); c3.appendChild(chips); body.appendChild(c3);
+    // linked crawlers
+    var c3 = el("div", "sc"); c3.appendChild(el("h3", null, "Linked crawlers")); var chips = el("div", "chips"); c3.appendChild(chips); body.appendChild(c3);
     api("/api/connections", "GET").then(function (c) {
-      if (c.sites.length) c.sites.forEach(function (x) { chips.appendChild(el("span", "chip", x)); }); else c3.appendChild(el("p", null, "None yet. On a finder site, tap Sign in to link it to your account."));
+      if (c.sites.length) c.sites.forEach(function (x) { chips.appendChild(el("span", "chip", x)); }); else c3.appendChild(el("p", null, "None yet. On a crawler site, tap Sign in to link it to your account."));
     }).catch(function () {});
     // passkeys
     if (PK) {
@@ -890,7 +890,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
     // starred shows
     var c5 = el("div", "sc w"); c5.appendChild(el("h3", null, "Starred shows")); var stars = el("div", "rows two"); c5.appendChild(stars); body.appendChild(c5);
     api("/api/stars", "GET").then(function (d) {
-      if (!d.stars.length) { stars.appendChild(el("p", null, "Star a show on any finder and it appears here.")); return; }
+      if (!d.stars.length) { stars.appendChild(el("p", null, "Star a show on any crawler and it appears here.")); return; }
       d.stars.forEach(function (x) {
         var rw = el("div", "star"), lf = el("div"); lf.appendChild(el("span", null, x.name)); lf.appendChild(el("small", null, [x.date, x.place, x.site].filter(Boolean).join(" · ")));
         var rm = el("button", "ghost sm", "Remove"); rm.onclick = function () { api("/api/stars/" + encodeURIComponent(x.key), "DELETE").then(function () { rw.remove(); }); };
