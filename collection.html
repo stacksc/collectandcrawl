@@ -69,6 +69,9 @@
 .acct label.rm{display:flex;align-items:center;gap:6px;margin:0;font-size:13px;color:#a1a1aa} .acct label.rm input{width:auto;min-width:0;flex:none}
 .acct .sm{max-width:110px;min-width:90px;flex:none} .acct .stars{flex-basis:100%;display:grid;gap:6px;margin-top:4px} .acct .star{display:flex;justify-content:space-between;gap:10px;align-items:center;background:#0b0f17;border:1px solid #27272a;border-radius:8px;padding:8px 10px;color:#f4f4f5}
 .acct .star small{color:#a1a1aa;display:block} .acct .star button{padding:4px 9px}
+  .qa{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 12px;font-size:13px;color:#a1a1aa} .qa button{padding:7px 11px;font-size:13px} .qa .hint{font-size:12px;color:#71717a}
+  .imp label{margin:10px 0 3px} .imp .pv{font-size:12px;color:#a1a1aa;background:#0b0f17;border:1px solid #27272a;border-radius:8px;padding:8px;margin-top:10px;overflow:auto;white-space:nowrap}
+  .modal .imp{max-width:520px;max-height:92vh;overflow:auto}
 .acct[hidden]{display:none} .acct input[type=checkbox]{appearance:none;-webkit-appearance:none;width:16px;height:16px;border:1px solid #52525b;border-radius:4px;background:#0b0f17;display:inline-grid;place-content:center;cursor:pointer;padding:0}
 .acct input[type=checkbox]:checked{background:var(--amber) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%231a1005' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/12px no-repeat;border-color:var(--amber)}
 .acct .st{flex-basis:100%;font-size:12px}
@@ -102,6 +105,15 @@
   <div id="remind" hidden></div>
   <div class="stats" id="stats"></div>
 
+  <div id="drafts" class="acct" hidden></div>
+  <div class="qa">
+    <span>Add faster:</span>
+    <button type="button" class="ghost" id="snap">📷 Snap an item</button>
+    <button type="button" class="ghost" id="many">🖼 Photos → items</button>
+    <span class="hint">One photo per item; name them afterwards.</span>
+    <input type="file" id="snapf" accept="image/*" capture="environment" hidden /><input type="file" id="manyf" accept="image/*" multiple hidden />
+  </div>
+
   <form id="f" autocomplete="off">
     <div class="grid">
       <div><label for="hobby">Hobby</label><select id="hobby"></select></div>
@@ -118,7 +130,7 @@
       <input type="file" id="cam" accept="image/*" capture="environment" hidden /><input type="file" id="pick" accept="image/*" multiple hidden />
       <div id="staged"></div></div>
     <div style="margin-top:10px"><label for="notes">Notes</label><textarea id="notes" maxlength="400" placeholder="where you bought it, what to look for…"></textarea></div>
-    <div class="row" style="margin-top:10px"><button type="submit" id="save">Add to collection</button><button type="button" class="ghost" id="cancel" hidden>Cancel edit</button></div>
+    <div class="row" style="margin-top:10px"><button type="submit" id="save">Add to collection</button><button type="button" class="ghost" id="cancel" hidden>Cancel edit</button><span id="flash" class="note" style="margin:0;align-self:center" aria-live="polite"></span></div>
   </form>
 
   <div class="toolbar">
@@ -129,7 +141,7 @@
     <button class="ghost" id="exp">Export JSON</button>
     <button class="ghost" id="csv">Export CSV</button>
     <button class="ghost" id="imp">Import</button>
-    <input type="file" id="file" accept="application/json,.json" hidden />
+    <input type="file" id="file" accept="application/json,.json,.zip,.csv,.tsv,.txt,text/csv" hidden />
   </div>
 
   <div class="wide"><table>
@@ -294,8 +306,14 @@
     $("remind").textContent = last ? "It's been over a month since your last backup. Use “Back up (with photos)” so your collection isn't lost if this browser clears its data." : "You haven't backed up yet. Use “Back up (with photos)”: this browser can clear its data, and a backup is the only copy.";
   }
 
+  function renderDrafts() {
+    var d = items.filter(function (x) { return x.draft; }), b = $("drafts"); b.hidden = !d.length; b.textContent = "";
+    if (!d.length) return;
+    b.appendChild(el("span", null, d.length + (d.length === 1 ? " item needs" : " items need") + " a name."));
+    var go = el("button", null, "Name them →"); go.onclick = function () { edit(d[0].id); }; b.appendChild(go);
+  }
   function render() {
-    renderStats();
+    renderStats(); renderDrafts();
     var list = filtered(), body = $("rows"); body.textContent = "";
     $("empty").hidden = list.length > 0;
     $("empty").textContent = items.length ? "No items match your filters." : "Nothing here yet. Add your first item above.";
@@ -346,13 +364,14 @@
   function edit(id) {
     var i = items.filter(function (x) { return x.id === id; })[0]; if (!i) return;
     editing = id; staged = []; removedStaged = [];
-    $("hobby").value = i.hobby; $("name").value = i.name; $("detail").value = i.detail || ""; $("cond").value = i.cond || "";
+    $("hobby").value = i.hobby; $("name").value = i.draft ? "" : i.name; $("detail").value = i.detail || ""; $("cond").value = i.cond || "";
     $("qty").value = i.qty || 1; $("paid").value = i.paid == null ? "" : i.paid; $("value").value = i.value == null ? "" : i.value;
     $("status").value = i.status; $("notes").value = i.notes || "";
     i.photos.forEach(function (pid) { photoUrl(pid).then(function (u) { if (u) { staged.push({ id: pid, url: u, isNew: false }); renderStaged(); } }); });
     renderStaged();
     $("save").textContent = "Save changes"; $("cancel").hidden = false; $("name").focus(); window.scrollTo({ top: 0, behavior: "smooth" });
   }
+  var flashT; function flash(t) { var f = $("flash"); f.textContent = t; clearTimeout(flashT); flashT = setTimeout(function () { f.textContent = ""; }, 4000); }
   function resetForm() { editing = null; staged = []; removedStaged = []; $("f").reset(); $("qty").value = 1; $("save").textContent = "Add to collection"; $("cancel").hidden = true; renderStaged(); }
   $("cancel").onclick = resetForm;
 
@@ -361,13 +380,17 @@
     var rec = { hobby: $("hobby").value, name: $("name").value.trim(), detail: $("detail").value.trim(), cond: $("cond").value.trim(),
       qty: Math.max(1, parseInt($("qty").value, 10) || 1), paid: num($("paid").value), value: num($("value").value), status: $("status").value, notes: $("notes").value.trim() };
     if (!rec.name) return;
+    var wasEdit = !!editing, wasDraft = !!(editing && items.some(function (x) { return x.id === editing && x.draft; })), keep = { hobby: rec.hobby, status: rec.status, cond: rec.cond };
     rec.photos = staged.map(function (p) { return p.id; });
     var writes = staged.filter(function (p) { return p.isNew; }).map(function (p) { return putPhoto(p.id, p.blob); });
     var dels = removedStaged.map(function (id) { delete urlCache[id]; return delPhoto(id); });
     Promise.all(writes.concat(dels)).then(function () {
-      if (editing) { items = items.map(function (x) { return x.id === editing ? Object.assign({}, x, rec) : x; }); }
+      if (editing) { items = items.map(function (x) { if (x.id !== editing) return x; var m = Object.assign({}, x, rec); delete m.draft; return m; }); }
       else { rec.id = uid(); rec.added = new Date().toISOString().slice(0, 10); items.push(rec); }
       save(); resetForm(); render();
+      var nd = items.filter(function (x) { return x.draft; })[0];
+      if (wasDraft && nd) { edit(nd.id); flash("Saved. Next one:"); }
+      else if (!wasEdit) { $("hobby").value = keep.hobby; $("status").value = keep.status; $("cond").value = keep.cond; flash("Added “" + rec.name + "”. Add another."); $("name").focus(); }
     }, function () { notify("Couldn't save the photos in this browser. Try fewer or smaller photos."); });
   };
   ["q", "fh", "fs"].forEach(function (id) { $(id).addEventListener("input", render); });
@@ -449,6 +472,7 @@
   $("file").onchange = function () {
     var f = this.files[0]; this.value = ""; if (!f) return;
     var bad = function () { notify("That file doesn't look like a Collect & Crawl backup."); };
+    if (/\.(csv|tsv|txt)$/i.test(f.name)) { var cr = new FileReader(); cr.onload = function () { csvImport(String(cr.result)); }; cr.readAsText(f); return; }
     if (/\.zip$/i.test(f.name)) {
       blobBytes(f).then(function (u8) {
         var files = readZip(u8); if (!files["collection.json"]) throw new Error("no collection.json");
@@ -460,6 +484,78 @@
       r.readAsText(f);
     }
   };
+
+
+  /* ---------- fast entry: one photo -> one draft item ---------- */
+  function draftsFrom(files) {
+    files = Array.prototype.slice.call(files); if (!files.length) return;
+    var hobby = $("hobby").value, n = 0, p = Promise.resolve();
+    files.forEach(function (f) {
+      p = p.then(function () { return shrink(f).then(function (blob) { var pid = uid(); return putPhoto(pid, blob).then(function () {
+        items.push({ id: uid(), hobby: hobby, name: "Untitled item", detail: "", cond: "", qty: 1, paid: null, value: null, status: "own", notes: "", added: stamp(), photos: [pid], draft: true }); n++; }); }).catch(function () {}); });
+    });
+    return p.then(function () { save(); render(); flash(n ? n + " draft" + (n === 1 ? "" : "s") + " added. Name them above." : "Couldn't read those photos."); });
+  }
+  $("snap").onclick = function () { $("snapf").click(); }; $("many").onclick = function () { $("manyf").click(); };
+  $("snapf").onchange = function () { draftsFrom(this.files); this.value = ""; };
+  $("manyf").onchange = function () { draftsFrom(this.files); this.value = ""; };
+
+  /* ---------- import from a spreadsheet (CSV): map your columns to ours ---------- */
+  function parseCSV(t) {
+    t = t.replace(/^﻿/, ""); var first = t.split(/\r?\n/, 1)[0], d = [",", ";", "\t"].map(function (c) { return [c, first.split(c).length]; }).sort(function (a, b) { return b[1] - a[1]; })[0][0];
+    var rows = [], row = [], cur = "", q = false;
+    for (var i = 0; i < t.length; i++) {
+      var c = t[i];
+      if (q) { if (c === '"') { if (t[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c; }
+      else if (c === '"') q = true;
+      else if (c === d) { row.push(cur); cur = ""; }
+      else if (c === "\n" || c === "\r") { if (c === "\r" && t[i + 1] === "\n") i++; row.push(cur); cur = ""; if (row.some(function (x) { return x.trim(); })) rows.push(row); row = []; }
+      else cur += c;
+    }
+    row.push(cur); if (row.some(function (x) { return x.trim(); })) rows.push(row);
+    return rows;
+  }
+  var FIELDS = [["name", "Item name (required)", /^(name|item|title|product)$|name|title|item/i], ["detail", "Details (artist, set, year…)", /detail|artist|set|year|maker|brand|label|series|player/i],
+    ["cond", "Condition / grade", /cond|grad/i], ["qty", "Quantity", /qty|quant|count|copies/i], ["paid", "Paid ($)", /paid|cost|purchase|bought|price/i], ["value", "Est. value ($)", /value|worth|market|est|current/i],
+    ["status", "Status (own / want)", /status|own|wish|want/i], ["hobby", "Hobby / category", /hobby|categ|type|collection/i], ["notes", "Notes", /note|comment|memo|desc/i]];
+  function hobbyOf(v, def) {
+    v = String(v || "").toLowerCase();
+    if (/card|pok|sport|tcg/.test(v)) return "cards"; if (/record|vinyl|\blp\b|album|45/.test(v)) return "records"; if (/coin|currency|bill|banknote|note|bullion/.test(v)) return "coins";
+    if (/knif|knive|blade|sword/.test(v)) return "knives"; if (/mineral|fossil|rock|gem/.test(v)) return "minerals"; if (/haunt|odd|paranormal/.test(v)) return "hauntings";
+    return HOBBIES[v] ? v : def;
+  }
+  function csvImport(text) {
+    var rows = parseCSV(text); if (rows.length < 2) { notify("That file has no rows to import."); return; }
+    var head = rows[0].map(function (h) { return h.trim(); }), data = rows.slice(1), used = {}, pick = {};
+    FIELDS.forEach(function (f) { var idx = -1; head.forEach(function (h, i) { if (idx < 0 && !used[i] && f[2].test(h)) idx = i; }); if (idx >= 0) used[idx] = 1; pick[f[0]] = idx; });
+    var m = el("div", "modal"), box = el("div", "imp"), selects = {};
+    box.appendChild(el("p", null, "Import " + data.length + " row" + (data.length === 1 ? "" : "s") + ". Match your columns to ours (we guessed):"));
+    FIELDS.forEach(function (f) {
+      box.appendChild(el("label", null, f[1])); var sel = document.createElement("select"), o0 = document.createElement("option"); o0.value = "-1"; o0.textContent = "(skip)"; sel.appendChild(o0);
+      head.forEach(function (h, i) { var o = document.createElement("option"); o.value = String(i); o.textContent = h || "Column " + (i + 1); sel.appendChild(o); });
+      sel.value = String(pick[f[0]]); box.appendChild(sel); selects[f[0]] = sel;
+    });
+    box.appendChild(el("label", null, "Hobby for rows without one")); var hs = document.createElement("select");
+    Object.keys(HOBBIES).forEach(function (k) { var o = document.createElement("option"); o.value = k; o.textContent = HOBBIES[k]; hs.appendChild(o); }); hs.value = $("hobby").value; box.appendChild(hs);
+    var pv = el("div", "pv"); box.appendChild(pv);
+    var row = el("div", "row"); row.style.marginTop = "14px"; var cancel = el("button", "ghost", "Cancel"), go = el("button", null, "Import"); row.appendChild(cancel); row.appendChild(go); box.appendChild(row);
+    m.appendChild(box); document.body.appendChild(m); Object.keys(selects).concat([]).forEach(function (k) { skin(selects[k]); }); skin(hs);
+    function col(r, k) { var i = parseInt(selects[k].value, 10); return i < 0 ? "" : String(r[i] == null ? "" : r[i]).trim().replace(/^'(?=[=+\-@])/, ""); }
+    function build() {
+      var out = [], have = {}; items.forEach(function (i) { have[(i.name + "|" + (i.detail || "") + "|" + (i.cond || "")).toLowerCase()] = 1; }); var dup = 0;
+      data.forEach(function (r) {
+        var name = col(r, "name").slice(0, 120); if (!name) return;
+        var rec = { id: uid(), hobby: hobbyOf(col(r, "hobby"), hs.value), name: name, detail: col(r, "detail").slice(0, 120), cond: col(r, "cond").slice(0, 40), qty: Math.max(1, parseInt(col(r, "qty"), 10) || 1),
+          paid: num(col(r, "paid").replace(/[$,\s]/g, "")), value: num(col(r, "value").replace(/[$,\s]/g, "")), status: /want|wish|hunt/i.test(col(r, "status")) ? "want" : "own", notes: col(r, "notes").slice(0, 400), added: stamp(), photos: [] };
+        var k = (rec.name + "|" + rec.detail + "|" + rec.cond).toLowerCase(); if (have[k]) { dup++; return; } have[k] = 1; out.push(rec);
+      });
+      return { out: out, dup: dup };
+    }
+    function preview() { var b = build(); pv.textContent = b.out.length + " to add" + (b.dup ? ", " + b.dup + " already in your list (skipped)" : "") + (b.out[0] ? ". First: " + b.out[0].name + (b.out[0].detail ? " · " + b.out[0].detail : "") : "."); go.disabled = !b.out.length; }
+    Object.keys(selects).forEach(function (k) { selects[k].addEventListener("change", preview); }); hs.addEventListener("change", preview); preview();
+    cancel.onclick = function () { m.remove(); };
+    go.onclick = function () { var b = build(); if (items.length + b.out.length > 3000) { notify("That would go over 3,000 items."); return; } b.out.forEach(function (r) { items.push(r); }); save(); render(); m.remove(); notify("Imported " + b.out.length + " item" + (b.out.length === 1 ? "" : "s") + (b.dup ? " (" + b.dup + " duplicates skipped)." : ".")); };
+  }
 
   /* ---------- optional account + sync (items only; photos never leave the device) ---------- */
   var SK = "collectandcrawl.sync.v1", meta;
