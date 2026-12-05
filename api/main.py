@@ -101,10 +101,10 @@ def _init() -> None:
             except sqlite3.OperationalError:
                 pass  # column already there
         c.execute("DELETE FROM api_tokens WHERE expires < ?", (now(),))
-    from . import backup
-    backup.start(str(DB_PATH))
         c.execute("DELETE FROM links WHERE expires < ?", (now(),))
         c.execute("DELETE FROM sessions WHERE expires < ?", (now(),))
+    from . import backup
+    backup.start(str(DB_PATH))
 
 
 # ───────────── rate limiting (in memory; one machine) ─────────────
