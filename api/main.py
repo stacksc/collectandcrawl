@@ -12,6 +12,7 @@ import os
 import secrets
 import sqlite3
 import time
+import urllib.error
 import urllib.request
 from collections import defaultdict, deque
 from contextlib import contextmanager
@@ -105,7 +106,9 @@ def send_login_email(email: str, link: str) -> None:
                                  headers={"Authorization": f"Bearer {RESEND_API_KEY}", "Content-Type": "application/json"})
     try:
         urllib.request.urlopen(req, timeout=10).read()
-    except Exception as e:  # never reveal mail failures to the caller
+    except urllib.error.HTTPError as e:  # never reveal mail failures to the caller
+        log.error("email send failed: HTTP %s %s", e.code, e.read()[:300].decode("utf8", "replace"))
+    except Exception as e:
         log.error("email send failed: %s", type(e).__name__)
 
 
