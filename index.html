@@ -52,7 +52,8 @@
 <header>
   <h1>Collect <span>&amp;</span> Crawl</h1>
   <p>Free finders for in-person hobbies and places. Pick a branch and see what's near you.</p>
-  <p style="margin-top:14px"><a class="mycol" href="/collection.html">My collection →</a></p>
+  <p style="margin-top:14px"><a class="mycol" href="/collection.html">My collection →</a> <a id="who" href="/collection.html" style="margin-left:12px;color:#a1a1aa;font-size:14px">Sign in</a></p>
+  <script>fetch("/api/me",{credentials:"same-origin"}).then(function(r){return r.ok?r.json():null}).then(function(m){if(m){var w=document.getElementById("who");w.textContent="Signed in as "+m.email;}}).catch(function(){});</script>
 </header>
 
 <main class="web" aria-label="Finders">

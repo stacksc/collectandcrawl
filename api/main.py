@@ -29,7 +29,7 @@ RESEND_API_KEY = os.getenv("RESEND_API_KEY", "")
 MAIL_FROM = os.getenv("MAIL_FROM", "Collect & Crawl <login@collectandcrawl.cloud>")
 COOKIE = "cc_session"
 LINK_TTL = 15 * 60
-SESSION_TTL = 60 * 24 * 3600
+SESSION_TTL = 180 * 24 * 3600  # sliding: renewed on use
 MAX_ITEMS = 3000
 MAX_ITEM_BYTES = 4000
 
@@ -129,12 +129,17 @@ def same_origin(req: Request) -> None:
         raise HTTPException(403, "Bad origin")
 
 
-def current_user(req: Request) -> sqlite3.Row:
+def current_user(req: Request, resp: Response | None = None) -> sqlite3.Row:
+    """Look up the session. Active users stay signed in: the session is extended whenever less than half its life is left."""
     tok = req.cookies.get(COOKIE)
     if not tok:
         raise HTTPException(401, "Not signed in")
     with db() as c:
-        row = c.execute("SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires>?", (h(tok), now())).fetchone()
+        row = c.execute("SELECT u.*, s.expires AS sx FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires>?", (h(tok), now())).fetchone()
+        if row and row["sx"] - now() < SESSION_TTL // 2:
+            c.execute("UPDATE sessions SET expires=? WHERE token_hash=?", (now() + SESSION_TTL, h(tok)))
+            if resp is not None:
+                resp.set_cookie(COOKIE, tok, max_age=SESSION_TTL, httponly=True, secure=SITE_URL.startswith("https"), samesite="lax", path="/")
     if not row:
         raise HTTPException(401, "Not signed in")
     return row
@@ -189,8 +194,8 @@ async def verify(req: Request):
 
 
 @app.get("/api/me")
-def me(req: Request):
-    u = current_user(req)
+def me(req: Request, resp: Response):
+    u = current_user(req, resp)
     return {"email": u["email"]}
 
 
@@ -229,10 +234,10 @@ class SyncIn(BaseModel):
 
 
 @app.post("/api/sync")
-def sync(body: SyncIn, req: Request):
+def sync(body: SyncIn, req: Request, resp: Response):
     """Two-way sync. Per item, the newer client timestamp wins; deletions are kept as tombstones so they reach other devices."""
     same_origin(req)
-    u = current_user(req)
+    u = current_user(req, resp)
     if limited("sync:%d" % u["id"], 120, 3600):
         raise HTTPException(429, "Too many syncs. Try again later.")
     with db() as c:
