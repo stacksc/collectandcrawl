@@ -72,12 +72,15 @@
 .acct input{background:#0b0f17;border:1px solid #3f3f46;color:#f4f4f5;border-radius:8px;padding:8px 10px;font-size:14px;min-width:200px;flex:1}
 .acct button{background:#fbbf24;color:#1a1005;border:0;border-radius:8px;padding:8px 12px;font-weight:700;cursor:pointer;font-size:13px}
 .acct button.g{background:transparent;color:#a1a1aa;border:1px solid #3f3f46;font-weight:500}
-.acct label.rm{display:flex;align-items:center;gap:6px;margin:0;font-size:13px;color:#a1a1aa} .acct label.rm input{width:auto;min-width:0;flex:none}
+.acct label.rm{display:flex;align-items:center;gap:6px;margin:0;font-size:13px;color:#a1a1aa} .acct label.rm input{width:16px;height:16px;min-width:16px;flex:none}
 .acct .sm{max-width:110px;min-width:90px;flex:none} .acct .stars{flex-basis:100%;display:grid;gap:6px;margin-top:4px} .acct .star{display:flex;justify-content:space-between;gap:10px;align-items:center;background:#0b0f17;border:1px solid #27272a;border-radius:8px;padding:8px 10px;color:#f4f4f5}
 .acct .star small{color:#a1a1aa;display:block} .acct .star button{padding:4px 9px}
   .qa{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 12px;font-size:13px;color:#a1a1aa} .qa button{padding:7px 11px;font-size:13px} .qa .hint{font-size:12px;color:#71717a}
   .imp label{margin:10px 0 3px} .imp .pv{font-size:12px;color:#a1a1aa;background:#0b0f17;border:1px solid #27272a;border-radius:8px;padding:8px;margin-top:10px;overflow:auto;white-space:nowrap}
   .modal .imp{max-width:520px;max-height:92vh;overflow:auto}
+.chartbox{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;margin:0 0 18px} .chartbox[hidden]{display:none}
+.cc{background:#111827;border:1px solid #27272a;border-radius:12px;padding:12px 14px} .cc h3{margin:0 0 8px;font-size:13px;color:#d4d4d8;font-weight:600} .cc svg{width:100%;height:auto;display:block} .cc .lg{display:flex;gap:12px;font-size:11px;color:#a1a1aa;margin-top:6px}
+.cc .lg i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:-1px} .cc .hb{display:grid;grid-template-columns:110px 1fr auto;gap:8px;align-items:center;font-size:12px;margin:5px 0;color:#d4d4d8} .cc .hb u{display:block;height:8px;border-radius:4px;background:#fbbf24;text-decoration:none}
 .acct[hidden]{display:none} .acct input[type=checkbox]{appearance:none;-webkit-appearance:none;width:16px;height:16px;border:1px solid #52525b;border-radius:4px;background:#0b0f17;display:inline-grid;place-content:center;cursor:pointer;padding:0}
 .acct input[type=checkbox]:checked{background:var(--amber) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%231a1005' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/12px no-repeat;border-color:var(--amber)}
 .acct .st{flex-basis:100%;font-size:12px}
@@ -98,56 +101,90 @@
   .modal > div { background:#141a26; border:1px solid var(--line); border-radius:14px; padding:20px; max-width:380px; width:100%; box-shadow:0 20px 50px rgb(0 0 0 / .6); }
   .modal p { margin:0 0 16px; line-height:1.5; } .modal .row { display:flex; gap:8px; justify-content:flex-end; }
   button.danger { background:#b91c1c; color:#fff; }
+
+/* ---- polish pass ---- */
+.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none;vertical-align:-3px}
+button{display:inline-flex;align-items:center;justify-content:center;gap:7px;transition:filter .15s,background .15s,border-color .15s;line-height:1.2}
+button:hover{filter:brightness(1.07)} button.ghost:hover{background:#ffffff0d;border-color:#52525b;filter:none} button:active{transform:translateY(1px)} button:disabled{opacity:.55;cursor:default}
+button.sm{padding:7px 11px;font-size:13px;border-radius:9px;font-weight:600} button.ghost.sm{font-weight:500}
+.stat{background:linear-gradient(180deg,#131a2a,#0f1522);transition:border-color .15s} .stat:hover{border-color:#3f3f46} .stat b{font-size:24px;letter-spacing:-.5px}
+form{padding:18px 18px 16px;border-radius:16px;box-shadow:0 8px 28px #0006}
+.fh{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px} .fh h2{margin:0;font-size:17px;letter-spacing:-.3px}
+.qa{display:flex;gap:6px;flex-wrap:wrap;margin:0;align-items:center}
+.fg{grid-template-columns:repeat(6,1fr);gap:12px} .fg .s1{grid-column:span 1} .fg .s2{grid-column:span 2} .fg .s3{grid-column:span 3} .fg .s4{grid-column:span 4}
+@media(max-width:720px){.fg{grid-template-columns:repeat(2,1fr)} .fg .s1,.fg .s2,.fg .s3,.fg .s4{grid-column:span 1} .fg .s4,.fg .s3{grid-column:span 2}}
+label{font-weight:500;letter-spacing:.01em} input,select,textarea{border-radius:10px;padding:10px 12px;transition:border-color .15s,box-shadow .15s} input:hover,textarea:hover{border-color:#52525b}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--amber);box-shadow:0 0 0 3px #fbbf2426}
+.ph{margin-top:14px;padding-top:14px;border-top:1px solid #1f2937} .ph label{margin-bottom:8px} .ph .row>*{flex:0 0 auto} .ph .row>.note{flex:1 1 160px}
+textarea{min-height:56px}
+.fa{display:flex;justify-content:flex-end;align-items:center;gap:10px;margin-top:14px;flex-wrap:wrap} .fa #flash{margin-right:auto;font-size:13px;color:#a1a1aa} #save{padding:11px 22px;border-radius:10px;font-size:15px;box-shadow:0 4px 14px #fbbf2433}
+.toolbar{padding:12px;gap:8px;border-radius:14px} .toolbar input[type=search]{flex:1 1 220px;padding-left:12px} .toolbar select{min-width:140px}
+.dd>button{border-radius:10px;padding:10px 12px;font-weight:400}
+.mn{position:relative} .mn ul{display:none;position:absolute;right:0;top:calc(100% + 6px);z-index:60;margin:0;padding:5px;list-style:none;min-width:170px;background:#141a26;border:1px solid var(--line);border-radius:10px;box-shadow:0 14px 34px #000a} .mn.open ul{display:block}
+.mn li button{width:100%;justify-content:flex-start;background:transparent;color:#e4e4e7;font-weight:500;font-size:14px;padding:8px 10px;border-radius:7px} .mn li button:hover{background:#262d3d;filter:none} .mn li button.dg{color:#fca5a5}
+table{border-collapse:separate;border-spacing:0} tbody tr{transition:background .12s} tbody tr:hover{background:#ffffff08} th{padding-top:12px}
+.empty{border:1px dashed #3f3f46;border-radius:12px;margin-top:10px}
+/* account card */
+.acct{border-radius:14px;padding:12px 14px;gap:10px;background:linear-gradient(180deg,#131a2a,#0f1522)}
+.av{width:38px;height:38px;border-radius:50%;background:linear-gradient(135deg,#fbbf24,#d97706);color:#1a1005;display:grid;place-items:center;font-weight:800;font-size:16px;flex:none}
+.who{flex:1 1 180px;min-width:0} .who b{display:block;color:#f4f4f5;font-weight:600;font-size:14.5px;overflow:hidden;text-overflow:ellipsis} .who .st{display:block;flex:none;margin:0;font-size:12px;color:#a1a1aa}
+.acct .sw{flex-basis:auto}
+.acct .sethd,.sethd{display:flex;align-items:center;gap:10px;width:100%;background:transparent;color:#e4e4e7;border:0;padding:2px 0;font-weight:600;justify-content:space-between;text-align:left;font-size:14px}
+.acct .sethd{background:transparent;color:#e4e4e7;padding:2px 0;font-size:14px;font-weight:600;border-radius:0} .acct button{white-space:nowrap} .sethd small{font-weight:400;color:#a1a1aa;font-size:12px;margin-left:8px} .sethd .chev{width:9px;height:9px;border-right:2px solid #a1a1aa;border-bottom:2px solid #a1a1aa;transform:rotate(45deg);transition:transform .15s;flex:none;margin-right:4px} .sethd[aria-expanded=true] .chev{transform:rotate(-135deg)}
+.setbody{flex-basis:100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-top:10px}
+.setbody[hidden]{display:none} .sc{background:#0b0f17;border:1px solid #27272a;border-radius:12px;padding:12px 14px;display:grid;gap:8px;align-content:start} .sc.w{grid-column:1/-1} .sc h3{margin:0;font-size:13px;color:#d4d4d8;font-weight:600} .sc p{margin:0;font-size:12.5px;color:#a1a1aa;line-height:1.45}
+.sc .inl{display:flex;gap:8px;align-items:center} .sc .inl input{flex:1;min-width:0}
+.chips{display:flex;gap:6px;flex-wrap:wrap} .chip{font-size:12px;background:#14532d;color:#bbf7d0;border-radius:999px;padding:3px 10px}
+.rows{display:grid;gap:6px} .rows.two{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+.acct .star{padding:8px 10px;border-radius:10px;background:#111827} .acct .star button{padding:5px 10px;font-size:12px}
+.swr{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0;font-size:13.5px;color:#e4e4e7;cursor:pointer}
+.sw{position:relative;width:40px;height:23px;flex:none} .sw input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%;margin:0;z-index:2} .sw i{position:absolute;inset:0;border-radius:99px;background:#3f3f46;transition:background .15s} .sw i::after{content:"";position:absolute;top:3px;left:3px;width:17px;height:17px;border-radius:50%;background:#fff;transition:transform .15s} .sw input:checked+i{background:var(--amber)} .sw input:checked+i::after{transform:translateX(17px);background:#1a1005} .sw input:focus-visible+i{box-shadow:0 0 0 3px #fbbf2440}
 </style>
 </head>
 <body>
 <div class="wrap">
   <div class="top"><a class="home" href="/">Collect <span>&amp;</span> Crawl</a><a href="/">← Back to the finders</a></div>
   <h1>My collection</h1>
-  <p class="sub">Keep track of what you own and what you're hunting for, across every hobby. It lives on this device by default: no account needed, and photos are shrunk and stored here. Optionally sign in with your email to keep your list and photos in sync across your devices.</p>
+  <p class="sub">What you own and what you're hunting, across every hobby. It stays on this device unless you sign in to sync it across your devices.</p>
 
   <div id="acct" class="acct"></div>
   <div id="acct2" class="acct" hidden></div>
   <div id="remind" hidden></div>
   <div class="stats" id="stats"></div>
+  <div id="charts" class="chartbox" hidden></div>
 
   <div id="drafts" class="acct" hidden></div>
-  <div class="qa">
-    <span>Add faster:</span>
-    <button type="button" class="ghost" id="snap">📷 Snap an item</button>
-    <button type="button" class="ghost" id="many">🖼 Photos → items</button>
-    <button type="button" class="ghost" id="fold">📁 Import a folder</button>
-    <span class="hint">One photo per item; name them afterwards. A folder: subfolders set the hobby, file names the item.</span>
-    <input type="file" id="foldf" webkitdirectory multiple hidden /><input type="file" id="snapf" accept="image/*" capture="environment" hidden /><input type="file" id="manyf" accept="image/*" multiple hidden />
-  </div>
-
   <form id="f" autocomplete="off">
-    <div class="grid">
-      <div><label for="hobby">Hobby</label><select id="hobby"></select></div>
-      <div><label for="name">Item</label><input id="name" required maxlength="120" placeholder="e.g. Kind of Blue, 1959 Lincoln cent" /></div>
-      <div><label for="detail">Details</label><input id="detail" maxlength="120" placeholder="artist, set, year, maker…" /></div>
-      <div><label for="cond">Condition / grade</label><input id="cond" maxlength="40" placeholder="VG+, PSA 9, MS-65…" /></div>
-      <div><label for="qty">Qty</label><input id="qty" type="number" min="1" value="1" /></div>
-      <div><label for="paid">Paid ($)</label><input id="paid" type="number" min="0" step="0.01" /></div>
-      <div><label for="value">Est. value ($)</label><input id="value" type="number" min="0" step="0.01" /></div>
-      <div><label for="status">Status</label><select id="status"><option value="own">Own it</option><option value="want">Want it</option></select></div>
+    <div class="fh"><h2>Add an item</h2><div class="qa">
+      <button type="button" class="ghost sm" id="snap"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13.5" r="3.5"/></svg>Snap</button>
+      <button type="button" class="ghost sm" id="many"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-5 4 4 3-3 4 4"/></svg>Photos → items</button>
+      <button type="button" class="ghost sm" id="fold"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2H10l2 2.5h6.5a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>Folder</button>
+    </div><input type="file" id="foldf" webkitdirectory multiple hidden /><input type="file" id="snapf" accept="image/*" capture="environment" hidden /><input type="file" id="manyf" accept="image/*" multiple hidden /></div>
+    <div class="grid fg">
+      <div class="s2"><label for="hobby">Hobby</label><select id="hobby"></select></div>
+      <div class="s4"><label for="name">Item</label><input id="name" required maxlength="120" placeholder="e.g. Kind of Blue, 1959 Lincoln cent" /></div>
+      <div class="s3"><label for="detail">Details</label><input id="detail" maxlength="120" placeholder="artist, set, year, maker…" /></div>
+      <div class="s2"><label for="cond">Condition / grade</label><input id="cond" maxlength="40" placeholder="VG+, PSA 9, MS-65…" /></div>
+      <div class="s1"><label for="qty">Qty</label><input id="qty" type="number" min="1" value="1" /></div>
+      <div class="s2"><label for="paid">Paid ($)</label><input id="paid" type="number" min="0" step="0.01" placeholder="0.00" /></div>
+      <div class="s2"><label for="value">Est. value ($)</label><input id="value" type="number" min="0" step="0.01" placeholder="0.00" /></div>
+      <div class="s2"><label for="status">Status</label><select id="status"><option value="own">Own it</option><option value="want">Want it</option></select></div>
     </div>
-    <div style="margin-top:10px"><label>Photos</label>
-      <div class="row" style="align-items:center"><button type="button" class="ghost" id="camb">📷 Take photo</button><button type="button" class="ghost" id="pickb">Choose photos</button><button type="button" class="ghost" id="ident" hidden>✨ Identify from photo</button><span id="pmsg" class="note" style="margin:0;flex:2 1 160px"></span></div>
+    <div class="ph"><label>Photos</label>
+      <div class="row" style="align-items:center"><button type="button" class="ghost sm" id="camb"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13.5" r="3.5"/></svg>Take photo</button><button type="button" class="ghost sm" id="pickb"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-5 4 4 3-3 4 4"/></svg>Choose photos</button><button type="button" class="ghost sm" id="ident" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></svg>Identify from photo</button><span id="pmsg" class="note" style="margin:0;flex:2 1 160px"></span></div>
       <input type="file" id="cam" accept="image/*" capture="environment" hidden /><input type="file" id="pick" accept="image/*" multiple hidden />
       <div id="staged"></div></div>
     <div style="margin-top:10px"><label for="notes">Notes</label><textarea id="notes" maxlength="400" placeholder="where you bought it, what to look for…"></textarea></div>
-    <div class="row" style="margin-top:10px"><button type="submit" id="save">Add to collection</button><button type="button" class="ghost" id="cancel" hidden>Cancel edit</button><span id="flash" class="note" style="margin:0;align-self:center" aria-live="polite"></span></div>
+    <div class="fa"><span id="flash" aria-live="polite"></span><button type="button" class="ghost" id="cancel" hidden>Cancel edit</button><button type="submit" id="save">Add to collection</button></div>
   </form>
 
   <div class="toolbar">
     <input type="search" id="q" placeholder="Search your collection" aria-label="Search" />
     <select id="fh" aria-label="Filter by hobby"></select>
     <select id="fs" aria-label="Filter by status"><option value="">Owned &amp; wanted</option><option value="own">Owned</option><option value="want">Wanted</option></select>
-    <button id="zip">Back up (with photos)</button>
-    <button class="ghost" id="exp">Export JSON</button>
-    <button class="ghost" id="csv">Export CSV</button>
-    <button class="ghost" id="imp">Import</button>
+    <button id="zip" class="sm"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10m0 0l-4-4m4 4l4-4M5 19h14"/></svg>Back up (with photos)</button>
+    <div class="mn" id="moremn"><button type="button" class="ghost sm" id="morebtn" aria-haspopup="true" aria-label="Export and import"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg></button>
+      <ul><li><button type="button" id="exp">Export JSON</button></li><li><button type="button" id="csv">Export CSV</button></li><li><button type="button" id="imp">Import a file…</button></li></ul></div>
     <input type="file" id="file" accept="application/json,.json,.zip,.csv,.tsv,.txt,text/csv" hidden />
   </div>
 
@@ -320,8 +357,39 @@
     b.appendChild(el("span", null, d.length + (d.length === 1 ? " item needs" : " items need") + " a name."));
     var go = el("button", null, "Name them →"); go.onclick = function () { edit(d[0].id); }; b.appendChild(go);
   }
+
+  /* ---------- charts: value over time (from when you added items) and value by hobby ---------- */
+  function svgEl(t, a) { var e = document.createElementNS("http://www.w3.org/2000/svg", t); Object.keys(a || {}).forEach(function (k) { e.setAttribute(k, a[k]); }); return e; }
+  function renderCharts() {
+    var box = $("charts"); box.textContent = "";
+    var own = items.filter(function (i) { return i.status === "own" && !i.draft; });
+    var priced = own.filter(function (i) { return i.value != null || i.paid != null; });
+    if (!priced.length) { box.hidden = true; return; }
+    box.hidden = false;
+    var byDay = {}; priced.forEach(function (i) { var d = String(i.added || stamp()).slice(0, 10), q = i.qty || 1; byDay[d] = byDay[d] || { v: 0, p: 0 }; byDay[d].v += (i.value || 0) * q; byDay[d].p += (i.paid || 0) * q; });
+    var days = Object.keys(byDay).sort(), cv = 0, cp = 0, pts = days.map(function (d) { cv += byDay[d].v; cp += byDay[d].p; return { d: d, v: cv, p: cp }; });
+    if (pts.length >= 2) {
+      var W = 600, H = 170, L = 8, R = 8, T = 10, B = 22, mx = Math.max.apply(null, pts.map(function (p) { return Math.max(p.v, p.p); })) || 1, t0 = Date.parse(pts[0].d), t1 = Date.parse(pts[pts.length - 1].d) || t0 + 1;
+      var X = function (d) { return L + (Date.parse(d) - t0) / (t1 - t0) * (W - L - R); }, Y = function (v) { return T + (1 - v / mx) * (H - T - B); };
+      var c = el("div", "cc"); c.appendChild(el("h3", null, "Collection value over time (" + money(pts[pts.length - 1].v) + " est.)"));
+      var svg = svgEl("svg", { viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": "Estimated value and amount paid over time" });
+      [[0.0, "#27272a"], [0.5, "#1f2937"], [1.0, "#27272a"]].forEach(function (g) { svg.appendChild(svgEl("line", { x1: L, x2: W - R, y1: T + g[0] * (H - T - B), y2: T + g[0] * (H - T - B), stroke: g[1] })); });
+      [["p", "#71717a"], ["v", "#fbbf24"]].forEach(function (s2) { svg.appendChild(svgEl("polyline", { fill: "none", stroke: s2[1], "stroke-width": 2.5, "stroke-linejoin": "round", points: pts.map(function (p) { return X(p.d).toFixed(1) + "," + Y(p[s2[0]]).toFixed(1); }).join(" ") })); });
+      var l1 = svgEl("text", { x: L, y: H - 6, fill: "#71717a", "font-size": 11 }); l1.textContent = pts[0].d; svg.appendChild(l1);
+      var l2 = svgEl("text", { x: W - R, y: H - 6, fill: "#71717a", "font-size": 11, "text-anchor": "end" }); l2.textContent = pts[pts.length - 1].d; svg.appendChild(l2);
+      c.appendChild(svg); var lg = el("div", "lg"); lg.innerHTML = '<span><i style="background:#fbbf24"></i>Est. value</span><span><i style="background:#71717a"></i>Paid</span>'; c.appendChild(lg); box.appendChild(c);
+    }
+    var byH = {}; priced.forEach(function (i) { byH[i.hobby] = (byH[i.hobby] || 0) + (i.value || 0) * (i.qty || 1); });
+    var rows = Object.keys(byH).filter(function (k) { return byH[k] > 0; }).sort(function (a, b) { return byH[b] - byH[a]; });
+    if (rows.length) {
+      var c2 = el("div", "cc"); c2.appendChild(el("h3", null, "Estimated value by hobby")); var top = byH[rows[0]];
+      rows.forEach(function (k) { var r = el("div", "hb"); r.appendChild(el("span", null, HOBBIES[k] || k)); var u = el("u"); u.style.width = Math.max(3, Math.round(byH[k] / top * 100)) + "%"; var w = el("div"); w.appendChild(u); r.appendChild(w); r.appendChild(el("span", null, money(byH[k]))); c2.appendChild(r); });
+      c2.appendChild(el("div", "lg", "Based on the dates you added items and your own estimates.")); box.appendChild(c2);
+    }
+  }
+
   function render() {
-    renderStats(); renderDrafts();
+    renderStats(); renderDrafts(); renderCharts();
     var list = filtered(), body = $("rows"); body.textContent = "";
     $("empty").hidden = list.length > 0;
     $("empty").textContent = items.length ? "No items match your filters." : "Nothing here yet. Add your first item above.";
@@ -665,7 +733,7 @@
   function setSt(t) { var e = $("acst"); if (e) e.textContent = t || ""; }
   function api(path, method, body) {
     return fetch(path, { method: method, credentials: "same-origin", headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined })
-      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) { var e = new Error(j.detail || "Error"); e.status = r.status; throw e; } return j; }); });
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) { var e = new Error(typeof j.detail === "string" ? j.detail : (Array.isArray(j.detail) && j.detail[0] && j.detail[0].msg) || "Server rejected the request"); e.status = r.status; throw e; } return j; }); });
   }
   function doSync() {
     if (!meta.email) return Promise.resolve();
@@ -746,71 +814,87 @@
       });
     }).then(function (m) { meta.email = m.email; saveMeta(); drawAcct(); doSync(); done(""); }).catch(function (e) { done(e && e.name === "NotAllowedError" ? "Cancelled." : (e && e.message) || "Couldn't sign in with a passkey."); });
   }
+  function mkMenu(label, entries) {
+    var w = el("div", "mn"), b = el("button", "ghost sm", label); b.type = "button"; b.setAttribute("aria-haspopup", "true"); var ul = el("ul");
+    entries.forEach(function (e) { var li = el("li"), x = el("button", e[2] ? "dg" : null, e[0]); x.type = "button"; x.onclick = function () { w.classList.remove("open"); e[1](); }; li.appendChild(x); ul.appendChild(li); });
+    b.onclick = function (ev) { ev.stopPropagation(); w.classList.toggle("open"); }; w.appendChild(b); w.appendChild(ul); return w;
+  }
+  document.addEventListener("click", function () { Array.prototype.forEach.call(document.querySelectorAll(".mn.open"), function (m) { m.classList.remove("open"); }); });
+  $("morebtn").onclick = function (ev) { ev.stopPropagation(); $("moremn").classList.toggle("open"); };
+  function resetSession() { meta.email = null; meta.since = 0; meta.h = {}; meta.up = {}; saveMeta(); drawAcct(); }
   function drawAcct() {
     var a = $("acct"); a.textContent = "";
     if (meta.email) {
-      a.appendChild(el("span", null, "Signed in as " + meta.email));
-      var b1 = el("button", null, "Sync now"); b1.onclick = doSync;
-      var b4 = el("button", "g", "Sign out everywhere"); b4.onclick = function () { ask("Sign out of all devices and disconnect every finder site?", "Sign out everywhere", function () { api("/api/auth/logout-all", "POST", {}).catch(function () {}).then(function () { meta.email = null; meta.since = 0; meta.h = {}; saveMeta(); drawAcct(); }); }); };
-      var b2 = el("button", "g", "Sign out"); b2.onclick = function () { api("/api/auth/logout", "POST", {}).catch(function () {}).then(function () { meta.email = null; meta.since = 0; meta.h = {}; saveMeta(); drawAcct(); }); };
-      var b3 = el("button", "g", "Delete account"); b3.onclick = function () {
-        ask("Delete your account and the copy of your list on the server? Items on this device stay.", "Delete account", function () {
-          api("/api/account", "DELETE").then(function () { meta.email = null; meta.since = 0; meta.h = {}; saveMeta(); drawAcct(); }); });
-      };
-      [b1, b2, b4, b3].forEach(function (b) { a.appendChild(b); });
+      a.appendChild(el("div", "av", meta.email.charAt(0).toUpperCase()));
+      var who = el("div", "who"); who.appendChild(el("b", null, meta.email)); var st = el("span", "st"); st.id = "acst"; st.textContent = "Signed in"; who.appendChild(st); a.appendChild(who);
+      var b1 = el("button", "sm", "Sync now"); b1.onclick = doSync; a.appendChild(b1);
+      a.appendChild(mkMenu("Account", [
+        ["Sign out", function () { api("/api/auth/logout", "POST", {}).catch(function () {}).then(resetSession); }],
+        ["Sign out everywhere", function () { ask("Sign out of all devices and disconnect every finder site?", "Sign out everywhere", function () { api("/api/auth/logout-all", "POST", {}).catch(function () {}).then(resetSession); }); }],
+        ["Delete account", function () { ask("Delete your account and the copy of your list on the server? Items on this device stay.", "Delete account", function () { api("/api/account", "DELETE").then(resetSession); }); }, true]]));
     } else {
       a.appendChild(el("span", null, "Sync across devices (optional):"));
-      if (PK) { var pb = el("button", null, "Sign in with a passkey"); pb.onclick = function () { pb.disabled = true; pkLogin(true, function (m) { pb.disabled = false; if (m) setSt(m); }); }; a.appendChild(pb); a.appendChild(el("span", null, "or")); }
+      if (PK) { var pb = el("button", "sm", "Sign in with a passkey"); pb.onclick = function () { pb.disabled = true; pkLogin(true, function (m) { pb.disabled = false; if (m) setSt(m); }); }; a.appendChild(pb); a.appendChild(el("span", null, "or")); }
       var inp = el("input"); inp.type = "email"; inp.placeholder = "you@example.com"; inp.autocomplete = "email"; a.appendChild(inp);
-      var rl = el("label", "rm"), rc = el("input"); rc.type = "checkbox"; rc.checked = true; rl.appendChild(rc); rl.appendChild(document.createTextNode("Keep me signed in")); 
-      var b = el("button", null, "Email me a sign-in link");
+      var b = el("button", "sm", "Email me a sign-in link");
+      var rl = el("label", "swr"), sw = el("span", "sw"), rc = el("input"); rc.type = "checkbox"; rc.checked = true; sw.appendChild(rc); sw.appendChild(el("i")); rl.appendChild(el("span", null, "Keep me signed in")); rl.appendChild(sw); rl.style.gap = "8px";
       b.onclick = function () {
         b.disabled = true;
         api("/api/auth/request", "POST", { email: inp.value, remember: rc.checked }).then(function () { setSt("Check your inbox for the link (valid 15 minutes). Open it on this device."); }).catch(function (e) { setSt(e.message); }).then(function () { b.disabled = false; });
       };
       a.appendChild(b); a.appendChild(rl);
-      var pv = el("span", "st"); pv.appendChild(document.createTextNode("Unticked is for shared computers (signed out after a day). ")); var pa = el("a", null, "How it works & privacy"); pa.href = "/privacy"; pv.appendChild(pa); a.appendChild(pv);
+      var pv = el("span", "st"); pv.appendChild(document.createTextNode("Untick “Keep me signed in” on a shared computer (you'll be signed out after a day). ")); var pa = el("a", null, "How it works & privacy"); pa.href = "/privacy"; pv.appendChild(pa); a.appendChild(pv);
+      var st2 = el("span", "st"); st2.id = "acst"; a.appendChild(st2);
     }
-    var st = el("span", "st"); st.id = "acst"; a.appendChild(st);
   }
+  var setOpen = false;
   function drawSettings() {
     var a = $("acct2"); a.textContent = ""; a.hidden = !meta.email; if (!meta.email) return;
-    a.appendChild(el("span", null, "Finder settings:"));
-    var z = el("input", "sm"); z.placeholder = "ZIP"; z.maxLength = 5; z.inputMode = "numeric"; z.setAttribute("aria-label", "Home ZIP");
-    var r = el("input", "sm"); r.type = "number"; r.placeholder = "Miles"; r.min = 1; r.max = 1000; r.setAttribute("aria-label", "Search radius in miles");
-    var sv = el("button", null, "Save"), msg = el("span", "st");
-    sv.onclick = function () { api("/api/prefs", "PUT", { zip: z.value || null, radius: r.value ? parseInt(r.value, 10) : null }).then(function () { msg.textContent = "Saved. Connected finders will use these."; }).catch(function () { msg.textContent = "Enter a 5-digit ZIP and a radius from 1 to 1000."; }); };
-    [z, r, sv].forEach(function (x) { a.appendChild(x); }); a.appendChild(msg);
-    api("/api/prefs", "GET").then(function (p) { if (p.zip) z.value = p.zip; if (p.radius) r.value = p.radius; }).catch(function () {});
-    var rl = el("label", "rm"), rc = el("input"); rc.type = "checkbox"; rl.appendChild(rc); rl.appendChild(document.createTextNode("Email me when a starred show is within a week")); rl.style.flexBasis = "100%";
-    api("/api/reminders", "GET").then(function (r) { rc.checked = r.enabled; }).catch(function () {});
-    rc.onchange = function () { api("/api/reminders", "PUT", { enabled: rc.checked }).then(function () { msg.textContent = rc.checked ? "Reminders on. One email per starred show, with a one-click unsubscribe." : "Reminders off."; }).catch(function () { rc.checked = !rc.checked; }); };
-    a.appendChild(rl);
-    var box = el("div", "stars"); a.appendChild(box);
+    var hd = el("button", "sethd"); hd.type = "button"; hd.setAttribute("aria-expanded", String(setOpen));
+    var left = el("span"); left.appendChild(document.createTextNode("Settings, passkeys & starred shows")); var sum = el("small"); left.appendChild(sum); hd.appendChild(left); hd.appendChild(el("i", "chev")); a.appendChild(hd);
+    var body = el("div", "setbody"); body.hidden = !setOpen; a.appendChild(body);
+    hd.onclick = function () { setOpen = !setOpen; hd.setAttribute("aria-expanded", String(setOpen)); body.hidden = !setOpen; };
+    var msg = el("p"); msg.setAttribute("aria-live", "polite");
+    // finder defaults
+    var c1 = el("div", "sc"); c1.appendChild(el("h3", null, "Finder defaults")); var row = el("div", "inl");
+    var z = el("input"); z.placeholder = "Home ZIP"; z.maxLength = 5; z.inputMode = "numeric"; z.setAttribute("aria-label", "Home ZIP");
+    var r = el("input"); r.type = "number"; r.placeholder = "Miles"; r.min = 1; r.max = 1000; r.setAttribute("aria-label", "Search radius in miles"); r.style.maxWidth = "90px";
+    var sv = el("button", "sm", "Save");
+    sv.onclick = function () { api("/api/prefs", "PUT", { zip: z.value || null, radius: r.value ? parseInt(r.value, 10) : null }).then(function () { msg.textContent = "Saved. Linked finders will use these."; sum.textContent = z.value ? "ZIP " + z.value + (r.value ? " · " + r.value + " mi" : "") : ""; }).catch(function () { msg.textContent = "Enter a 5-digit ZIP and a radius from 1 to 1000."; }); };
+    row.appendChild(z); row.appendChild(r); row.appendChild(sv); c1.appendChild(row); c1.appendChild(el("p", null, "Used as the starting search on every finder you link.")); c1.appendChild(msg); body.appendChild(c1);
+    api("/api/prefs", "GET").then(function (p) { if (p.zip) z.value = p.zip; if (p.radius) r.value = p.radius; sum.textContent = p.zip ? "ZIP " + p.zip + (p.radius ? " · " + p.radius + " mi" : "") : ""; }).catch(function () {});
+    // reminders
+    var c2 = el("div", "sc"); c2.appendChild(el("h3", null, "Reminders")); var rl = el("label", "swr"), sw = el("span", "sw"), rc = el("input"); rc.type = "checkbox"; sw.appendChild(rc); sw.appendChild(el("i"));
+    rl.appendChild(el("span", null, "Email me when a starred show is within a week")); rl.appendChild(sw); c2.appendChild(rl); c2.appendChild(el("p", null, "One email per starred show, with a one-click unsubscribe.")); body.appendChild(c2);
+    api("/api/reminders", "GET").then(function (x) { rc.checked = x.enabled; }).catch(function () {});
+    rc.onchange = function () { api("/api/reminders", "PUT", { enabled: rc.checked }).then(function () { msg.textContent = rc.checked ? "Reminders on." : "Reminders off."; }).catch(function () { rc.checked = !rc.checked; }); };
+    // linked finders
+    var c3 = el("div", "sc"); c3.appendChild(el("h3", null, "Linked finders")); var chips = el("div", "chips"); c3.appendChild(chips); body.appendChild(c3);
+    api("/api/connections", "GET").then(function (c) {
+      if (c.sites.length) c.sites.forEach(function (x) { chips.appendChild(el("span", "chip", x)); }); else c3.appendChild(el("p", null, "None yet. On a finder site, tap Sign in to link it to your account."));
+    }).catch(function () {});
+    // passkeys
     if (PK) {
-      var pkl = el("div", "stars"); a.appendChild(pkl);
+      var c4 = el("div", "sc"); c4.appendChild(el("h3", null, "Passkeys")); var pkl = el("div", "rows"); c4.appendChild(pkl); body.appendChild(c4);
       var pkRender = function () {
         pkl.textContent = "";
         api("/api/passkeys", "GET").then(function (d) {
-          pkl.appendChild(el("span", "st", d.passkeys.length ? "Passkeys (sign in with Face ID, Touch ID or a security key)" : "No passkey yet. Add one to sign in with a tap, no email link needed."));
-          d.passkeys.forEach(function (k) { var row = el("div", "star"), left = el("div"); left.appendChild(el("span", null, k.name)); left.appendChild(el("small", null, "added " + new Date(k.created * 1000).toLocaleDateString()));
-            var rm = el("button", "g", "Remove"); rm.onclick = function () { api("/api/passkeys/" + encodeURIComponent(k.id), "DELETE").then(pkRender); }; row.appendChild(left); row.appendChild(rm); pkl.appendChild(row); });
-          var add = el("button", null, "Add a passkey"); add.style.justifySelf = "start"; add.onclick = function () { add.disabled = true; pkAdd(function (m) { msg.textContent = m; pkRender(); }); }; pkl.appendChild(add);
+          if (!d.passkeys.length) pkl.appendChild(el("p", null, "Sign in with Face ID, Touch ID or a security key. No email link needed."));
+          d.passkeys.forEach(function (k) { var rw = el("div", "star"), lf = el("div"); lf.appendChild(el("span", null, k.name)); lf.appendChild(el("small", null, "added " + new Date(k.created * 1000).toLocaleDateString()));
+            var rm = el("button", "ghost sm", "Remove"); rm.onclick = function () { api("/api/passkeys/" + encodeURIComponent(k.id), "DELETE").then(pkRender); }; rw.appendChild(lf); rw.appendChild(rm); pkl.appendChild(rw); });
+          var add = el("button", "sm", "Add a passkey"); add.style.justifySelf = "start"; add.onclick = function () { add.disabled = true; pkAdd(function (m) { msg.textContent = m; pkRender(); }); }; pkl.appendChild(add);
         }).catch(function () {});
       };
       pkRender();
     }
-    api("/api/connections", "GET").then(function (c) {
-      var line = el("span", "st"); line.textContent = c.sites.length ? "Connected: " + c.sites.join(", ") : "No finder connected yet. On a finder site, use Sign in to link it to your account.";
-      box.appendChild(line);
-    }).catch(function () {});
+    // starred shows
+    var c5 = el("div", "sc w"); c5.appendChild(el("h3", null, "Starred shows")); var stars = el("div", "rows two"); c5.appendChild(stars); body.appendChild(c5);
     api("/api/stars", "GET").then(function (d) {
-      if (!d.stars.length) return; box.appendChild(el("span", "st", "Starred shows"));
+      if (!d.stars.length) { stars.appendChild(el("p", null, "Star a show on any finder and it appears here.")); return; }
       d.stars.forEach(function (x) {
-        var row = el("div", "star"), left = el("div"); var t = el("span", null, x.name); left.appendChild(t);
-        left.appendChild(el("small", null, [x.date, x.place, x.site].filter(Boolean).join(" · ")));
-        var rm = el("button", "g", "Remove"); rm.onclick = function () { api("/api/stars/" + encodeURIComponent(x.key), "DELETE").then(function () { row.remove(); }); };
-        row.appendChild(left); row.appendChild(rm); box.appendChild(row);
+        var rw = el("div", "star"), lf = el("div"); lf.appendChild(el("span", null, x.name)); lf.appendChild(el("small", null, [x.date, x.place, x.site].filter(Boolean).join(" · ")));
+        var rm = el("button", "ghost sm", "Remove"); rm.onclick = function () { api("/api/stars/" + encodeURIComponent(x.key), "DELETE").then(function () { rw.remove(); }); };
+        rw.appendChild(lf); rw.appendChild(rm); stars.appendChild(rw);
       });
     }).catch(function () {});
   }
