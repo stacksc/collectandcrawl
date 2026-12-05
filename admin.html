@@ -31,8 +31,8 @@
 <h1>Dashboard</h1><p class="sub">Totals only. No emails or items are shown here.</p>
 <p id="msg" role="status"></p>
 <div id="app" hidden>
-  <div class="tabs" role="tablist"><button role="tab" id="tab-overview" aria-selected="true">Overview</button><button role="tab" id="tab-data" aria-selected="false">Data</button><button role="tab" id="tab-feedback" aria-selected="false">Feedback<span class="n" id="fbn" hidden></span></button></div>
-  <section id="p-overview"></section><section id="p-data" hidden></section><section id="p-feedback" hidden></section>
+  <div class="tabs" role="tablist"><button role="tab" id="tab-overview" aria-selected="true">Overview</button><button role="tab" id="tab-data" aria-selected="false">Data</button><button role="tab" id="tab-suggest" aria-selected="false">Suggestions<span class="n" id="sgn" hidden></span></button><button role="tab" id="tab-feedback" aria-selected="false">Feedback<span class="n" id="fbn" hidden></span></button></div>
+  <section id="p-overview"></section><section id="p-data" hidden></section><section id="p-suggest" hidden></section><section id="p-feedback" hidden></section>
 </div></div>
 <script>
 function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
@@ -44,8 +44,8 @@ function group(name,tiles){var f=document.createDocumentFragment();f.appendChild
 function chart(title,sub,a){var c=el("div","card"),h=el("h2",null,title);h.appendChild(el("small",null,sub));c.appendChild(h);var mx=Math.max.apply(null,a.map(function(x){return x.n}).concat([1])),b=el("div","bars");
   a.forEach(function(x){var i=el("i",x.n?"":"z");i.style.height=Math.round(x.n/mx*100)+"%";i.title=x.day+": "+x.n;b.appendChild(i)});c.appendChild(b);var ax=el("div","ax");ax.appendChild(el("span",null,a[0].day));ax.appendChild(el("span",null,a[a.length-1].day));c.appendChild(ax);return c}
 function pill(on,t){return el("span","pill "+(on?"ok":"off"),t)}
-function tabs(){["overview","data","feedback"].forEach(function(k){document.getElementById("tab-"+k).onclick=function(){show(k)}})}
-function show(k){["overview","data","feedback"].forEach(function(x){document.getElementById("p-"+x).hidden=x!==k;document.getElementById("tab-"+x).setAttribute("aria-selected",String(x===k))});history.replaceState(null,"","#"+k)}
+function tabs(){["overview","data","suggest","feedback"].forEach(function(k){document.getElementById("tab-"+k).onclick=function(){show(k)}})}
+function show(k){["overview","data","suggest","feedback"].forEach(function(x){document.getElementById("p-"+x).hidden=x!==k;document.getElementById("tab-"+x).setAttribute("aria-selected",String(x===k))});history.replaceState(null,"","#"+k)}
 function overview(d,o){
   o.appendChild(group("People",[tile(d.users,"accounts"),tile(d.new_7d,"new this week"),tile(d.active_sessions,"signed in now"),tile(d.passkey_users,"use a passkey")]));
   o.appendChild(group("Collections",[tile(d.with_items,"accounts with items"),tile(d.items,"items synced"),tile(d.photos,"photos ("+d.photo_mb+" MB)")]));
@@ -70,12 +70,21 @@ function data(f,o){o.textContent="";
     var g=el("div","site");[[r.upcoming,"upcoming"],[r.next_30_days,"next 30 days"],[r.unconfirmed,"unconfirmed"],[(r.dead_links||[]).length,"dead links"],[r.states_empty.length,"empty states"],[r.last_date||"-","latest date"]].forEach(function(x){var d=el("div");d.appendChild(el("b",null,x[0]));d.appendChild(el("small",null,x[1]));g.appendChild(d)});cd.appendChild(g);
     [list("Unconfirmed and within 30 days",r.unconfirmed_soon),list("Not re-verified in 60 days",r.stale),list("Organizer links that look dead (check by hand)",r.dead_links),list("States with no shows",r.states_empty.length?[r.states_empty.join(" ")]:[])].forEach(function(x){if(x)cd.appendChild(x)});o.appendChild(cd)})}
 function poll(prev){var n=0,t=setInterval(function(){n++;get("/api/admin/freshness").then(function(f){if((f.ran&&f.ran!==prev&&!f.running)||n>40){clearInterval(t);data(f,document.getElementById("p-data"))}}).catch(function(){})},6000)}
+function suggestions(f,o){var c=el("div","card"),h=el("h2",null,"Show suggestions"),nw=f.items.filter(function(x){return x.status==="new"}).length;h.appendChild(el("small",null,nw+" new of "+f.items.length));c.appendChild(h);
+  if(!f.items.length)c.appendChild(el("div","empty","Nothing yet. Suggestions from the Suggest a show links land here. Check each date on the organizer's page before adding it."));
+  f.items.forEach(function(x){var d=el("div","fb");d.appendChild(el("p",null,x.name+" · "+x.dates+" · "+x.place));if(x.notes)d.appendChild(el("p",null,x.notes));
+    var m=el("div","meta");m.appendChild(el("span","src",x.source||"hub"));m.appendChild(el("span",null,new Date(x.created*1000).toLocaleString()));if(x.contact)m.appendChild(el("span",null,x.contact));m.appendChild(el("span",null,x.status));
+    if(/^https?:\/\//.test(x.link)){var a=el("a",null,"open link");a.href=x.link;a.target="_blank";a.rel="noopener noreferrer";m.appendChild(a)}
+    [["added","Mark added"],["rejected","Reject"],["new","Reset"]].forEach(function(s){if(s[0]===x.status)return;var b=el("button",null,s[1]);b.style.cssText="margin-left:8px;padding:2px 10px;border-radius:8px;border:1px solid #3f3f46;background:#0b0f17;color:#fbbf24;cursor:pointer;font:inherit;font-size:12px";
+      b.onclick=function(){fetch("/api/admin/suggestions/"+x.id,{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({status:s[0]})}).then(function(){return get("/api/admin/suggestions")}).then(function(g){o.textContent="";suggestions(g,o)})};m.appendChild(b)});
+    d.appendChild(m);c.appendChild(d)});o.appendChild(c);var n=document.getElementById("sgn");n.textContent=nw;n.hidden=!nw}
 function feedback(f,o){var c=el("div","card"),h=el("h2",null,"Feedback");h.appendChild(el("small",null,f.items.length+" messages"));c.appendChild(h);
   if(!f.items.length)c.appendChild(el("div","empty","Nothing yet. Messages from the Feedback links land here and in your inbox."));
   f.items.forEach(function(x){var d=el("div","fb");d.appendChild(el("p",null,x.message));var m=el("div","meta");m.appendChild(el("span","src",x.source||"hub"));m.appendChild(el("span",null,new Date(x.created*1000).toLocaleString()));if(x.contact)m.appendChild(el("span",null,x.contact));d.appendChild(m);c.appendChild(d)});o.appendChild(c);
   if(f.items.length){var n=document.getElementById("fbn");n.textContent=f.items.length;n.hidden=false}}
 get("/api/admin/stats").then(function(d){msg.hidden=true;app.hidden=false;tabs();overview(d,document.getElementById("p-overview"));
   get("/api/admin/freshness").then(function(f){data(f,document.getElementById("p-data"))}).catch(function(){});
+  get("/api/admin/suggestions").then(function(f){suggestions(f,document.getElementById("p-suggest"))}).catch(function(){});
   get("/api/admin/feedback").then(function(f){feedback(f,document.getElementById("p-feedback"))}).catch(function(){});
-  var h=location.hash.slice(1);if(["data","feedback"].indexOf(h)>-1)show(h)}).catch(function(){});
+  var h=location.hash.slice(1);if(["data","suggest","feedback"].indexOf(h)>-1)show(h)}).catch(function(){});
 </script></html>

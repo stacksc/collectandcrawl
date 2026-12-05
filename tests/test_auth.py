@@ -245,3 +245,17 @@ def test_robots_and_sitemap():
         r = c.get("/robots.txt").text
         assert "Disallow: /admin" in r and "Sitemap:" in r
         assert "/about" in c.get("/sitemap.xml").text
+
+
+def test_suggest_form():
+    with TestClient(main.app) as client:
+        _suggest(client)
+
+
+def _suggest(client):
+    r = client.post("/api/suggest", json={"name": "Test Card Show", "dates": "Mar 14, 2027", "place": "Springfield, IL", "link": "https://example.com/x", "source": "cardcrawl.cloud"})
+    assert r.status_code == 200
+    assert client.post("/api/suggest", json={"name": "Bad link", "dates": "Mar 14", "place": "Peoria, IL", "link": "javascript:alert(1)"}).status_code == 400
+    assert client.post("/api/suggest", json={"name": "Bot", "dates": "x x x", "place": "y y y", "website": "spam"}).json() == {"ok": True}
+    assert client.get("/api/admin/suggestions").status_code in (401, 403)
+    assert client.get("/suggest").status_code == 200
