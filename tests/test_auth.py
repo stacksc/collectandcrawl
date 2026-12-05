@@ -145,3 +145,13 @@ def test_identify_off_and_limits(caplog, monkeypatch):
         assert c.post("/api/identify", content=jpg).status_code == 502
         monkeypatch.setattr(main, "AI_PER_USER_DAY", 1)
         assert c.post("/api/identify", content=jpg).status_code == 429
+
+def test_admin_dashboard(caplog, monkeypatch):
+    with TestClient(main.app) as c:
+        assert c.get("/api/admin/stats").status_code == 401
+        login(c, caplog, "owner@x.co")
+        assert c.get("/api/admin/stats").status_code == 403
+        monkeypatch.setattr(main, "ADMIN_EMAILS", {"owner@x.co"})
+        d = c.get("/api/admin/stats").json()
+        assert d["users"] >= 1 and len(d["signups"]) == 30 and "email" not in str(d).lower().replace("email (", "")
+        assert c.get("/admin").status_code == 200
