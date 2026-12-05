@@ -101,6 +101,7 @@ CREATE TABLE IF NOT EXISTS meetups (id INTEGER PRIMARY KEY AUTOINCREMENT, user_i
 CREATE INDEX IF NOT EXISTS meetups_show ON meetups(site, show_id);
 CREATE TABLE IF NOT EXISTS reports (meetup_id INTEGER NOT NULL, reporter INTEGER NOT NULL, created INTEGER NOT NULL, PRIMARY KEY (meetup_id, reporter));
 CREATE TABLE IF NOT EXISTS feedback (id INTEGER PRIMARY KEY AUTOINCREMENT, created INTEGER NOT NULL, source TEXT NOT NULL, message TEXT NOT NULL, contact TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS freshness_runs (id INTEGER PRIMARY KEY AUTOINCREMENT, ran INTEGER NOT NULL, report TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS reminders (user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, enabled INTEGER NOT NULL DEFAULT 0, token TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS reminder_log (user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, key TEXT NOT NULL, sent INTEGER NOT NULL, PRIMARY KEY (user_id, key));
 CREATE TABLE IF NOT EXISTS prefs (user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, data TEXT NOT NULL);
@@ -129,6 +130,7 @@ def _init() -> None:
     from . import backup
     backup.start(str(DB_PATH))
     threading.Thread(target=_reminder_loop, daemon=True, name="reminders").start()
+    threading.Thread(target=_freshness_loop, daemon=True, name="freshness").start()
 
 
 # ───────────── rate limiting (in memory; one machine) ─────────────
@@ -973,3 +975,59 @@ def static(path: str):
         raise HTTPException(404, "Not found")
     types = {".webmanifest": "application/manifest+json", ".js": "text/javascript"}
     return FileResponse(ROOT / f, media_type=types.get(Path(f).suffix), headers={"Cache-Control": "no-cache"})
+
+
+# ───────────── monthly freshness report ─────────────
+_fresh_lock = threading.Lock()
+
+
+def run_freshness(links: bool = True) -> dict:
+    """Check every crawler's public data, store the report, email it to the first admin. One run at a time."""
+    from . import freshness
+    if not _fresh_lock.acquire(blocking=False):
+        return {"busy": True}
+    try:
+        rep = freshness.run(links=links)
+        with db() as c:
+            c.execute("INSERT INTO freshness_runs(ran, report) VALUES(?,?)", (now(), json.dumps(rep)))
+            c.execute("DELETE FROM freshness_runs WHERE id NOT IN (SELECT id FROM freshness_runs ORDER BY id DESC LIMIT 24)")
+        if ADMIN_EMAILS:
+            send_mail(sorted(ADMIN_EMAILS)[0], f"Collect & Crawl freshness report {rep['date']}", freshness.to_text(rep) + f"\nFull report: {SITE_URL}/admin")
+        return rep
+    finally:
+        _fresh_lock.release()
+
+
+def _freshness_loop() -> None:
+    time.sleep(300)
+    while True:
+        try:
+            with db() as c:
+                last = c.execute("SELECT MAX(ran) m FROM freshness_runs").fetchone()["m"] or 0
+            if now() - last > 30 * 86400 and 13 <= time.gmtime().tm_hour <= 16:
+                run_freshness()
+        except Exception as e:
+            log.error("freshness failed: %s", type(e).__name__)
+        time.sleep(3600)
+
+
+@app.get("/api/admin/freshness")
+def admin_freshness(req: Request, resp: Response):
+    u = current_user(req, resp)
+    if u["email"].lower() not in ADMIN_EMAILS:
+        raise HTTPException(403, "Not an admin")
+    with db() as c:
+        r = c.execute("SELECT ran, report FROM freshness_runs ORDER BY id DESC LIMIT 1").fetchone()
+    return {"ran": r["ran"], "report": json.loads(r["report"]), "running": _fresh_lock.locked()} if r else {"ran": None, "running": _fresh_lock.locked()}
+
+
+@app.post("/api/admin/freshness/run")
+def admin_freshness_run(req: Request, resp: Response):
+    same_origin(req)
+    u = current_user(req, resp)
+    if u["email"].lower() not in ADMIN_EMAILS:
+        raise HTTPException(403, "Not an admin")
+    if _fresh_lock.locked():
+        return {"started": False, "running": True}
+    threading.Thread(target=run_freshness, daemon=True, name="freshness-now").start()
+    return {"started": True}

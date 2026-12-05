@@ -209,3 +209,27 @@ def test_reminders(caplog, monkeypatch):
         assert c.post("/api/unsubscribe", data={"u": link.group(1), "t": "wrong"}).status_code == 400
         assert c.post("/api/unsubscribe", data={"u": link.group(1), "t": link.group(2)}).status_code == 200
         assert c.get("/api/reminders").json() == {"enabled": False}
+
+
+def test_freshness(caplog, monkeypatch):
+    import datetime as dt
+    from api import freshness
+    shows = [
+        {"name": "A", "start_date": "2027-01-10", "city": "X", "state_abbrev": "IL", "source": "listing", "last_verified": "2026-12-01", "url": "https://a.test"},
+        {"name": "B", "start_date": "2027-02-01", "city": "Y", "state_abbrev": "WI", "source": "seed", "last_verified": "2026-08-01", "url": "https://b.test"},
+    ]
+    r = freshness.analyze(shows, dt.date(2026, 12, 20))
+    assert r["upcoming"] == 2 and r["unconfirmed"] == 1 and len(r["unconfirmed_soon"]) == 1 and len(r["stale"]) == 1 and "IL" not in r["states_empty"] and "TX" in r["states_empty"]
+    monkeypatch.setattr(freshness, "fetch_shows", lambda base: shows)
+    monkeypatch.setattr(freshness, "check", lambda u: "dead 404" if u == "https://b.test" else "ok")
+    rep = freshness.run(dt.date(2026, 12, 20))
+    assert "B" in freshness.to_text(rep) and "look dead" in freshness.to_text(rep)
+    with TestClient(main.app) as c:
+        assert c.get("/api/admin/freshness").status_code == 401
+        login(c, caplog, "fr@x.co")
+        assert c.get("/api/admin/freshness").status_code == 403
+        monkeypatch.setattr(main, "ADMIN_EMAILS", {"fr@x.co"})
+        monkeypatch.setattr(freshness, "run", lambda **k: rep)
+        main.run_freshness()
+        d = c.get("/api/admin/freshness").json()
+        assert d["ran"] and "CardCrawl" in d["report"]["sites"]

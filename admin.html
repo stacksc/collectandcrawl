@@ -22,6 +22,15 @@ fetch("/api/admin/stats",{credentials:"same-origin"}).then(function(r){ if(r.sta
   +'<div class="card"><h2>Crawlers linked to accounts</h2>'+conn+'</div>'
   +'<div class="card"><h2>Photo identifications, last 14 days</h2>'+bars(d.ai)+'</div>'
   +'<div class="card"><h2>Services</h2><div class="row"><span>Email (Resend)</span><b class="'+(d.mail_on?"ok":"off")+'">'+(d.mail_on?"on":"off")+'</b></div><div class="row"><span>Photo identify</span><b class="'+(d.ai_on?"ok":"off")+'">'+(d.ai_on?"on":"off")+'</b></div><div class="row"><span>Database size</span><b>'+d.db_mb+' MB</b></div></div>';
+  fetch("/api/admin/freshness",{credentials:"same-origin"}).then(function(r){return r.json()}).then(function(f){
+    var card=document.createElement("div"); card.className="card"; var h=document.createElement("h2"); h.textContent="Data freshness"; card.appendChild(h);
+    function row(a,b){var d=document.createElement("div"); d.className="row"; var x=document.createElement("span"); x.textContent=a; var y=document.createElement("b"); y.textContent=b; d.appendChild(x); d.appendChild(y); card.appendChild(d);}
+    if(!f.ran) row("No report yet. It runs monthly, or press Run now.","");
+    else { row("Last run",new Date(f.ran*1000).toLocaleString()); Object.keys(f.report.sites).forEach(function(k){var r=f.report.sites[k]; row(k, r.error?("error "+r.error):(r.upcoming+" upcoming, "+r.unconfirmed+" unconfirmed, "+(r.dead_links||[]).length+" dead links, "+r.states_empty.length+" empty states"));}); }
+    var b=document.createElement("button"); b.textContent=f.running?"Running...":"Run now"; b.disabled=!!f.running; b.style.cssText="margin-top:10px;background:#fbbf24;border:0;border-radius:8px;padding:8px 12px;font-weight:700;cursor:pointer";
+    b.onclick=function(){b.disabled=true;b.textContent="Running... reload in a few minutes"; fetch("/api/admin/freshness/run",{method:"POST",credentials:"same-origin"});};
+    card.appendChild(b); o.appendChild(card);
+  }).catch(function(){});
   return fetch("/api/admin/feedback",{credentials:"same-origin"}).then(function(r){return r.json()}).then(function(f){
     var h='<div class="card"><h2>Feedback ('+f.items.length+')</h2>';
     if(!f.items.length) h+='<div class="row"><span>Nothing yet.</span></div>';
