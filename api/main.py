@@ -214,6 +214,16 @@ def current_user(req: Request, resp: Response | None = None) -> sqlite3.Row:
     return row
 
 
+def require_admin(req: Request, resp: Response | None = None) -> sqlite3.Row:
+    """Admin only: a browser session on this site (cookie) for an email in ADMIN_EMAILS. Bearer tokens (the crawler sites) never count."""
+    if req.headers.get("authorization"):
+        raise HTTPException(403, "Not an admin")
+    u = current_user(req, resp)
+    if u["email"].lower() not in ADMIN_EMAILS:
+        raise HTTPException(403, "Not an admin")
+    return u
+
+
 @app.post("/api/auth/request")
 def auth_request(body: EmailIn, req: Request):
     same_origin(req)
@@ -266,7 +276,7 @@ async def verify(req: Request):
 @app.get("/api/me")
 def me(req: Request, resp: Response):
     u = current_user(req, resp)
-    return {"email": u["email"], "ai": bool(ANTHROPIC_API_KEY)}
+    return {"email": u["email"], "ai": bool(ANTHROPIC_API_KEY), "admin": u["email"].lower() in ADMIN_EMAILS}
 
 
 @app.post("/api/auth/logout-all")
@@ -625,9 +635,7 @@ async def identify(req: Request, resp: Response):
 # ───────────── owner dashboard: totals only, never individual emails or items ─────────────
 @app.get("/api/admin/stats")
 def admin_stats(req: Request, resp: Response):
-    u = current_user(req, resp)
-    if u["email"].lower() not in ADMIN_EMAILS:
-        raise HTTPException(403, "Not an admin")
+    require_admin(req, resp)
     day = lambda ts: time.strftime("%Y-%m-%d", time.gmtime(ts))
     with db() as c:
         one = lambda q, *a: c.execute(q, a).fetchone()[0]
@@ -807,9 +815,7 @@ def feedback(body: FeedbackIn, req: Request):
 
 @app.get("/api/admin/feedback")
 def admin_feedback(req: Request, resp: Response):
-    u = current_user(req, resp)
-    if u["email"].lower() not in ADMIN_EMAILS:
-        raise HTTPException(403, "Not an admin")
+    require_admin(req, resp)
     with db() as c:
         return {"items": [dict(r) for r in c.execute("SELECT id, created, source, message, contact FROM feedback ORDER BY id DESC LIMIT 100")]}
 
@@ -1004,9 +1010,7 @@ def _freshness_loop() -> None:
 
 @app.get("/api/admin/freshness")
 def admin_freshness(req: Request, resp: Response):
-    u = current_user(req, resp)
-    if u["email"].lower() not in ADMIN_EMAILS:
-        raise HTTPException(403, "Not an admin")
+    require_admin(req, resp)
     with db() as c:
         r = c.execute("SELECT ran, report FROM freshness_runs ORDER BY id DESC LIMIT 1").fetchone()
     return {"ran": r["ran"], "report": json.loads(r["report"]), "running": _fresh_lock.locked()} if r else {"ran": None, "running": _fresh_lock.locked()}
@@ -1015,9 +1019,7 @@ def admin_freshness(req: Request, resp: Response):
 @app.post("/api/admin/freshness/run")
 def admin_freshness_run(req: Request, resp: Response):
     same_origin(req)
-    u = current_user(req, resp)
-    if u["email"].lower() not in ADMIN_EMAILS:
-        raise HTTPException(403, "Not an admin")
+    require_admin(req, resp)
     if _fresh_lock.locked():
         return {"started": False, "running": True}
     threading.Thread(target=run_freshness, daemon=True, name="freshness-now").start()
@@ -1025,8 +1027,13 @@ def admin_freshness_run(req: Request, resp: Response):
 
 
 @app.get("/{path:path}", include_in_schema=False)
-def static(path: str):
+def static(path: str, req: Request):
     f = PAGES.get(path.strip("/"))
+    if f == "admin.html":
+        try:
+            require_admin(req)  # the page itself is only served to the admin; everyone else sees a plain 404
+        except HTTPException:
+            raise HTTPException(404, "Not found")
     if not f:
         raise HTTPException(404, "Not found")
     types = {".webmanifest": "application/manifest+json", ".js": "text/javascript"}

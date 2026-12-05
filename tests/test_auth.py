@@ -151,7 +151,12 @@ def test_admin_dashboard(caplog, monkeypatch):
         assert c.get("/api/admin/stats").status_code == 401
         login(c, caplog, "owner@x.co")
         assert c.get("/api/admin/stats").status_code == 403
+        assert c.get("/admin").status_code == 404  # the page is hidden from non-admins
         monkeypatch.setattr(main, "ADMIN_EMAILS", {"owner@x.co"})
+        tok = c.post("/api/connect", json={"site": "cardcrawl.cloud"}, headers={"origin": "http://testserver"}).json()["token"]
+        with TestClient(main.app) as other:  # a crawler-site bearer token never reaches admin, even for the admin's account
+            assert other.get("/api/admin/stats", headers={"authorization": "Bearer " + tok}).status_code == 403
+        assert TestClient(main.app).get("/admin").status_code == 404
         d = c.get("/api/admin/stats").json()
         assert d["users"] >= 1 and len(d["signups"]) == 30 and "email" not in str(d).lower().replace("email (", "")
         assert c.get("/admin").status_code == 200
