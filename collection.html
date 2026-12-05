@@ -66,6 +66,23 @@
 .acct button{background:#fbbf24;color:#1a1005;border:0;border-radius:8px;padding:8px 12px;font-weight:700;cursor:pointer;font-size:13px}
 .acct button.g{background:transparent;color:#a1a1aa;border:1px solid #3f3f46;font-weight:500}
 .acct .st{flex-basis:100%;font-size:12px}
+
+  html { color-scheme: dark; }
+  input[type=number] { -moz-appearance:textfield; appearance:textfield; }
+  input[type=number]::-webkit-outer-spin-button, input[type=number]::-webkit-inner-spin-button { -webkit-appearance:none; margin:0; }
+  ::-webkit-scrollbar { width:10px; height:10px; } ::-webkit-scrollbar-thumb { background:#3f3f46; border-radius:8px; } ::-webkit-scrollbar-track { background:transparent; }
+  ::placeholder { color:#71717a; }
+  .dd { position:relative; width:100%; } .toolbar .dd { width:auto; min-width:150px; }
+  .dd > button { width:100%; display:flex; justify-content:space-between; align-items:center; gap:10px; text-align:left; background:#0b0f17; color:#f4f4f5; border:1px solid var(--line); border-radius:8px; padding:9px 10px; font-weight:400; }
+  .dd > button::after { content:""; width:7px; height:7px; border-right:2px solid var(--muted); border-bottom:2px solid var(--muted); transform:translateY(-2px) rotate(45deg); flex:none; transition:transform .15s; }
+  .dd.open > button::after { transform:translateY(2px) rotate(-135deg); } .dd.open > button, .dd > button:focus-visible { outline:2px solid var(--amber); outline-offset:1px; }
+  .dd ul { position:absolute; z-index:50; left:0; right:0; min-width:100%; top:calc(100% + 6px); margin:0; padding:5px; list-style:none; max-height:260px; overflow:auto; background:#141a26; border:1px solid var(--line); border-radius:10px; box-shadow:0 14px 34px rgb(0 0 0 / .55); display:none; }
+  .dd.open ul { display:block; } .dd li { padding:8px 10px; border-radius:7px; cursor:pointer; white-space:nowrap; font-size:14px; display:flex; justify-content:space-between; gap:14px; }
+  .dd li:hover, .dd li.act { background:#262d3d; } .dd li[aria-selected=true] { color:var(--amber); } .dd li[aria-selected=true]::after { content:"\2713"; }
+  .modal { position:fixed; inset:0; z-index:100; background:rgb(5 8 14 / .7); backdrop-filter:blur(3px); display:grid; place-items:center; padding:18px; }
+  .modal > div { background:#141a26; border:1px solid var(--line); border-radius:14px; padding:20px; max-width:380px; width:100%; box-shadow:0 20px 50px rgb(0 0 0 / .6); }
+  .modal p { margin:0 0 16px; line-height:1.5; } .modal .row { display:flex; gap:8px; justify-content:flex-end; }
+  button.danger { background:#b91c1c; color:#fff; }
 </style>
 </head>
 <body>
@@ -130,10 +147,49 @@
   var removedStaged = [];   // ids of existing photos removed while editing
   var $ = function (id) { return document.getElementById(id); };
   function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(items)); } catch (e) { alert("Couldn't save to this browser (storage may be full or blocked)."); } }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(items)); } catch (e) { notify("Couldn't save to this browser (storage may be full or blocked)."); } }
   function money(n) { return n == null || isNaN(n) ? "–" : "$" + Number(n).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 }); }
   function num(v) { var n = parseFloat(v); return isNaN(n) || n < 0 ? null : n; }
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+
+
+  /* ---------- on-brand dialogs and dropdowns (no browser-native popups) ---------- */
+  function dialog(msg, okText, cancelText, onOk, danger) {
+    var m = el("div", "modal"), box = el("div"), p = el("p", null, msg), row = el("div", "row");
+    function close() { document.removeEventListener("keydown", key); m.remove(); }
+    function key(e) { if (e.key === "Escape") close(); }
+    if (cancelText) { var c = el("button", "ghost", cancelText); c.onclick = close; row.appendChild(c); }
+    var ok = el("button", danger ? "danger" : null, okText); ok.onclick = function () { close(); if (onOk) onOk(); }; row.appendChild(ok);
+    box.appendChild(p); box.appendChild(row); m.appendChild(box); m.onclick = function (e) { if (e.target === m) close(); };
+    document.addEventListener("keydown", key); document.body.appendChild(m); ok.focus();
+  }
+  function notify(msg) { dialog(msg, "OK"); }
+  function ask(msg, okText, onOk) { dialog(msg, okText, "Cancel", onOk, true); }
+  var vdesc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value");
+  function skin(sel) {
+    var w = el("div", "dd"), btn = el("button"), ul = el("ul"), act = -1;
+    btn.type = "button"; btn.setAttribute("aria-haspopup", "listbox"); ul.setAttribute("role", "listbox");
+    sel.parentNode.insertBefore(w, sel); w.appendChild(btn); w.appendChild(ul); w.appendChild(sel); sel.hidden = true;
+    var lab = sel.getAttribute("aria-label"); if (lab) btn.setAttribute("aria-label", lab);
+    function label() { var o = sel.options[sel.selectedIndex]; btn.firstChild ? (btn.firstChild.nodeValue = o ? o.text : "") : btn.appendChild(document.createTextNode(o ? o.text : "")); }
+    function build() { ul.textContent = ""; Array.prototype.forEach.call(sel.options, function (o, i) { var li = el("li", null, o.text); li.setAttribute("role", "option"); li.setAttribute("aria-selected", i === sel.selectedIndex ? "true" : "false");
+      li.onclick = function () { pick(i); }; ul.appendChild(li); }); }
+    function pick(i) { sel.selectedIndex = i; label(); close(); sel.dispatchEvent(new Event("change", { bubbles: true })); }
+    function open() { build(); w.classList.add("open"); act = sel.selectedIndex; btn.setAttribute("aria-expanded", "true"); }
+    function close() { w.classList.remove("open"); btn.setAttribute("aria-expanded", "false"); }
+    function mark() { Array.prototype.forEach.call(ul.children, function (li, i) { li.classList.toggle("act", i === act); }); }
+    btn.onclick = function () { w.classList.contains("open") ? close() : open(); };
+    btn.onkeydown = function (e) {
+      var n = sel.options.length;
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); if (!w.classList.contains("open")) open(); act = (act + (e.key === "ArrowDown" ? 1 : -1) + n) % n; mark(); }
+      else if ((e.key === "Enter" || e.key === " ") && w.classList.contains("open")) { e.preventDefault(); pick(act); }
+      else if (e.key === "Escape") close();
+    };
+    document.addEventListener("click", function (e) { if (!w.contains(e.target)) close(); });
+    Object.defineProperty(sel, "value", { get: function () { return vdesc.get.call(sel); }, set: function (v) { vdesc.set.call(sel, v); label(); } });
+    new MutationObserver(label).observe(sel, { childList: true }); label();
+    return w;
+  }
 
   /* ---------- photo store (IndexedDB) ---------- */
   var dbp = null;
@@ -192,7 +248,7 @@
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
     $("pmsg").textContent = "Shrinking…";
     list.reduce(function (pr, f) {
-      return pr.then(function () { return shrink(f).then(function (b) { staged.push({ id: uid(), blob: b, url: URL.createObjectURL(b), isNew: true }); }, function () { alert("Couldn't read \"" + f.name + "\" as an image."); }); });
+      return pr.then(function () { return shrink(f).then(function (b) { staged.push({ id: uid(), blob: b, url: URL.createObjectURL(b), isNew: true }); }, function () { notify("Couldn't read \"" + f.name + "\" as an image."); }); });
     }, Promise.resolve()).then(function () { $("pmsg").textContent = ""; renderStaged(); });
   }
   $("cam").onchange = function () { addFiles(this.files); this.value = ""; };
@@ -261,9 +317,9 @@
       var act = el("td"); act.style.whiteSpace = "nowrap";
       var eb = el("button", "ghost", "Edit"); eb.style.padding = "6px 10px"; eb.onclick = function () { edit(i.id); };
       var dl = el("button", "danger", "Delete"); dl.style.marginLeft = "6px";
-      dl.onclick = function () { if (!confirm("Delete \"" + i.name + "\"" + (i.photos.length ? " and its photos" : "") + "?")) return;
+      dl.onclick = function () { ask("Delete \"" + i.name + "\"" + (i.photos.length ? " and its photos" : "") + "?", "Delete", function () {
         i.photos.forEach(function (p) { delPhoto(p).catch(function () {}); delete urlCache[p]; });
-        items = items.filter(function (x) { return x.id !== i.id; }); save(); render(); };
+        items = items.filter(function (x) { return x.id !== i.id; }); save(); render(); }); };
       act.appendChild(eb); act.appendChild(dl); tr.appendChild(act);
       body.appendChild(tr);
     });
@@ -305,7 +361,7 @@
       if (editing) { items = items.map(function (x) { return x.id === editing ? Object.assign({}, x, rec) : x; }); }
       else { rec.id = uid(); rec.added = new Date().toISOString().slice(0, 10); items.push(rec); }
       save(); resetForm(); render();
-    }, function () { alert("Couldn't save the photos in this browser. Try fewer or smaller photos."); });
+    }, function () { notify("Couldn't save the photos in this browser. Try fewer or smaller photos."); });
   };
   ["q", "fh", "fs"].forEach(function (id) { $(id).addEventListener("input", render); });
 
@@ -341,7 +397,7 @@
       .then(function () {
         files.unshift({ name: "collection.json", data: enc.encode(JSON.stringify({ app: "collectandcrawl", version: 2, items: items }, null, 2)) });
         download("my-collection-" + stamp() + ".zip", makeZip(files)); localStorage.setItem(BK, String(Date.now())); renderStats();
-      }).catch(function () { alert("Couldn't build the backup."); })
+      }).catch(function () { notify("Couldn't build the backup."); })
       .then(function () { btn.disabled = false; btn.textContent = "Back up (with photos)"; });
   };
   $("exp").onclick = function () { download("my-collection-" + stamp() + ".json", new Blob([JSON.stringify({ app: "collectandcrawl", version: 2, items: items }, null, 2)], { type: "application/json" })); };
@@ -380,12 +436,12 @@
         qty: Math.max(1, parseInt(i.qty, 10) || 1), paid: num(i.paid), value: num(i.value), status: i.status === "want" ? "want" : "own", notes: String(i.notes || "").slice(0, 400), added: String(i.added || stamp()).slice(0, 10), photos: photos });
       added++;
     });
-    return Promise.all(jobs).then(function () { save(); render(); alert("Imported " + added + " item" + (added === 1 ? "" : "s") + "."); });
+    return Promise.all(jobs).then(function () { save(); render(); notify("Imported " + added + " item" + (added === 1 ? "" : "s") + "."); });
   }
   $("imp").onclick = function () { $("file").click(); };
   $("file").onchange = function () {
     var f = this.files[0]; this.value = ""; if (!f) return;
-    var bad = function () { alert("That file doesn't look like a Collect & Crawl backup."); };
+    var bad = function () { notify("That file doesn't look like a Collect & Crawl backup."); };
     if (/\.zip$/i.test(f.name)) {
       blobBytes(f).then(function (u8) {
         var files = readZip(u8); if (!files["collection.json"]) throw new Error("no collection.json");
@@ -447,8 +503,8 @@
       var b1 = el("button", null, "Sync now"); b1.onclick = doSync;
       var b2 = el("button", "g", "Sign out"); b2.onclick = function () { api("/api/auth/logout", "POST", {}).catch(function () {}).then(function () { meta.email = null; meta.since = 0; meta.h = {}; saveMeta(); drawAcct(); }); };
       var b3 = el("button", "g", "Delete account"); b3.onclick = function () {
-        if (!confirm("Delete your account and the copy of your list on the server? Items on this device stay.")) return;
-        api("/api/account", "DELETE").then(function () { meta.email = null; meta.since = 0; meta.h = {}; saveMeta(); drawAcct(); });
+        ask("Delete your account and the copy of your list on the server? Items on this device stay.", "Delete account", function () {
+          api("/api/account", "DELETE").then(function () { meta.email = null; meta.since = 0; meta.h = {}; saveMeta(); drawAcct(); }); });
       };
       [b1, b2, b3].forEach(function (b) { a.appendChild(b); });
     } else {
@@ -465,6 +521,7 @@
   }
   drawAcct();
   api("/api/me", "GET").then(function (m) { meta.email = m.email; saveMeta(); drawAcct(); doSync(); }).catch(function (e) { if (e.status === 401 && meta.email) { meta.email = null; saveMeta(); drawAcct(); } });
+  ['hobby', 'status', 'fh', 'fs'].forEach(function (id) { skin($(id)); });
   render();
 })();
 </script>
