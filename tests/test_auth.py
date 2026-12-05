@@ -238,3 +238,10 @@ def test_freshness(caplog, monkeypatch):
         main.run_freshness()
         d = c.get("/api/admin/freshness").json()
         assert d["ran"] and "CardCrawl" in d["report"]["sites"]
+
+
+def test_robots_and_sitemap():
+    with TestClient(main.app) as c:
+        r = c.get("/robots.txt").text
+        assert "Disallow: /admin" in r and "Sitemap:" in r
+        assert "/about" in c.get("/sitemap.xml").text
