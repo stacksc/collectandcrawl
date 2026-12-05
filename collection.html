@@ -98,7 +98,7 @@
 <div class="wrap">
   <div class="top"><a class="home" href="/">Collect <span>&amp;</span> Crawl</a><a href="/">← Back to the finders</a></div>
   <h1>My collection</h1>
-  <p class="sub">Keep track of what you own and what you're hunting for, across every hobby. It lives on this device by default: no account needed, and photos are shrunk and stored here. Optionally sign in with your email to keep your list in sync across devices (photos stay on the device, so back those up).</p>
+  <p class="sub">Keep track of what you own and what you're hunting for, across every hobby. It lives on this device by default: no account needed, and photos are shrunk and stored here. Optionally sign in with your email to keep your list and photos in sync across your devices.</p>
 
   <div id="acct" class="acct"></div>
   <div id="acct2" class="acct" hidden></div>
@@ -110,8 +110,9 @@
     <span>Add faster:</span>
     <button type="button" class="ghost" id="snap">📷 Snap an item</button>
     <button type="button" class="ghost" id="many">🖼 Photos → items</button>
-    <span class="hint">One photo per item; name them afterwards.</span>
-    <input type="file" id="snapf" accept="image/*" capture="environment" hidden /><input type="file" id="manyf" accept="image/*" multiple hidden />
+    <button type="button" class="ghost" id="fold">📁 Import a folder</button>
+    <span class="hint">One photo per item; name them afterwards. A folder: subfolders set the hobby, file names the item.</span>
+    <input type="file" id="foldf" webkitdirectory multiple hidden /><input type="file" id="snapf" accept="image/*" capture="environment" hidden /><input type="file" id="manyf" accept="image/*" multiple hidden />
   </div>
 
   <form id="f" autocomplete="off">
@@ -126,7 +127,7 @@
       <div><label for="status">Status</label><select id="status"><option value="own">Own it</option><option value="want">Want it</option></select></div>
     </div>
     <div style="margin-top:10px"><label>Photos</label>
-      <div class="row" style="align-items:center"><button type="button" class="ghost" id="camb">📷 Take photo</button><button type="button" class="ghost" id="pickb">Choose photos</button><span id="pmsg" class="note" style="margin:0;flex:2 1 160px"></span></div>
+      <div class="row" style="align-items:center"><button type="button" class="ghost" id="camb">📷 Take photo</button><button type="button" class="ghost" id="pickb">Choose photos</button><button type="button" class="ghost" id="ident" hidden>✨ Identify from photo</button><span id="pmsg" class="note" style="margin:0;flex:2 1 160px"></span></div>
       <input type="file" id="cam" accept="image/*" capture="environment" hidden /><input type="file" id="pick" accept="image/*" multiple hidden />
       <div id="staged"></div></div>
     <div style="margin-top:10px"><label for="notes">Notes</label><textarea id="notes" maxlength="400" placeholder="where you bought it, what to look for…"></textarea></div>
@@ -150,7 +151,7 @@
   </table></div>
   <div class="empty" id="empty" hidden>Nothing here yet. Add your first item above.</div>
 
-  <p class="note">Privacy: this page stores your items and photos in this browser, on this device. It does not send them anywhere, and clearing your browser data will erase them, so use “Back up (with photos)”. On iPhone, adding this page to your Home Screen helps stop Safari from clearing it. To move to another device, export here and import there.</p>
+  <p class="note">Privacy: without an account this page keeps your items and photos only in this browser and sends them nowhere. Clearing your browser data erases them, so use “Back up (with photos)”. Signed in, your items and photos also sync to your account (see <a href="/privacy">how it works &amp; privacy</a>). On iPhone, adding this page to your Home Screen helps stop Safari from clearing it. To move to another device, export here and import there.</p>
 </div>
 <div id="box" hidden role="dialog" aria-modal="true" aria-label="Photos"><button type="button" id="boxx" class="ghost">Close ✕</button><div id="boxin"></div></div>
 <script>
@@ -230,10 +231,10 @@
   function putPhoto(id, blob) { return tx("readwrite", function (s) { s.put({ id: id, blob: blob }); }); }
   function delPhoto(id) { return tx("readwrite", function (s) { s.delete(id); }); }
   function getPhoto(id) { return tx("readonly", function (s) { return s.get(id); }).then(function (r) { return r && r.blob; }); }
-  var urlCache = {};
+  var urlCache = {}, remotePhoto = null;
   function photoUrl(id) {
     if (urlCache[id]) return Promise.resolve(urlCache[id]);
-    return getPhoto(id).then(function (b) { if (!b) return null; return (urlCache[id] = URL.createObjectURL(b)); }).catch(function () { return null; });
+    return getPhoto(id).then(function (b) { if (b) return (urlCache[id] = URL.createObjectURL(b)); return remotePhoto ? remotePhoto(id) : null; }).catch(function () { return null; });
   }
 
   /* shrink a photo to ~1000px JPEG on this device before saving */
@@ -253,6 +254,7 @@
 
   /* ---------- form photos ---------- */
   function renderStaged() {
+    if (typeof showIdent === "function") showIdent();
     var box = $("staged"); box.textContent = "";
     staged.forEach(function (p, idx) {
       var w = el("span", "th"), im = new Image(); im.src = p.url; im.alt = "Photo " + (idx + 1);
@@ -486,6 +488,20 @@
   };
 
 
+  /* ---------- optional: identify an item from its photo (signed in; the photo goes to an AI service, nothing is stored there) ---------- */
+  var aiOn = false;
+  function showIdent() { $("ident").hidden = !(aiOn && meta && meta.email && staged.length); }
+  $("ident").onclick = function () {
+    var p = staged[0]; if (!p) return; var b = $("ident"); b.disabled = true; flash("Looking at the photo…");
+    (p.blob ? Promise.resolve(p.blob) : getPhoto(p.id)).then(function (blob) {
+      return fetch("/api/identify", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "image/jpeg" }, body: blob });
+    }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.detail || "Error"); return j; }); }).then(function (g) {
+      if (!$("name").value.trim()) $("name").value = g.name; if (!$("detail").value.trim()) $("detail").value = g.detail; if (!$("cond").value.trim()) $("cond").value = g.cond;
+      if (!$("notes").value.trim() && g.notes) $("notes").value = g.notes; if (HOBBIES[g.hobby]) $("hobby").value = g.hobby;
+      flash("Suggestion (" + g.confidence + " confidence). Please check it before saving. " + g.remaining + " left today.");
+    }).catch(function (e) { flash(e.message); }).then(function () { b.disabled = false; });
+  };
+
   /* ---------- fast entry: one photo -> one draft item ---------- */
   function draftsFrom(files) {
     files = Array.prototype.slice.call(files); if (!files.length) return;
@@ -557,12 +573,69 @@
     go.onclick = function () { var b = build(); if (items.length + b.out.length > 3000) { notify("That would go over 3,000 items."); return; } b.out.forEach(function (r) { items.push(r); }); save(); render(); m.remove(); notify("Imported " + b.out.length + " item" + (b.out.length === 1 ? "" : "s") + (b.dup ? " (" + b.dup + " duplicates skipped)." : ".")); };
   }
 
-  /* ---------- optional account + sync (items only; photos never leave the device) ---------- */
+
+  /* ---------- import a whole folder of photos (nothing is uploaded until you import, and then only if you're signed in) ---------- */
+  function planFolder(files) {
+    var imgs = Array.prototype.filter.call(files, function (f) { return /\.(jpe?g|png|webp|gif|bmp)$/i.test(f.name) || /^image\/(jpeg|png|webp|gif|bmp)$/.test(f.type); });
+    var skipped = files.length - imgs.length, groups = {}, order = [];
+    imgs.sort(function (a, b) { return (a.webkitRelativePath || a.name).localeCompare(b.webkitRelativePath || b.name, undefined, { numeric: true }); });
+    imgs.forEach(function (f) {
+      var parts = (f.webkitRelativePath || f.name).split("/"), file = parts.pop(), dirs = parts.slice(1);  // drop the folder you picked
+      var base = file.replace(/\.[^.]+$/, "").replace(/[\s_\-.]+(front|back|obverse|reverse|side|top|bottom|\d{1,2}|[a-d])$/i, "").replace(/\(\d+\)$/, "").trim();
+      var key = dirs.join("/") + "/" + base.toLowerCase();
+      if (!groups[key]) { groups[key] = { base: base, dirs: dirs, files: [] }; order.push(key); }
+      groups[key].files.push(f);
+    });
+    var def = $("hobby").value;
+    return { skipped: skipped, rows: order.map(function (k) {
+      var g = groups[k], name = g.base.replace(/[_]+/g, " ").replace(/\s+/g, " ").trim(), junk = !name || /^(img|dsc|dscn|pxl|photo|image|scan|screenshot)[\s_\-]*\d*/i.test(name) && /\d/.test(name) || /^\d+$/.test(name);
+      var hobby = def; for (var i = 0; i < g.dirs.length; i++) { var h = hobbyOf(g.dirs[i], null); if (h) { hobby = h; break; } }
+      var detail = g.dirs.filter(function (d) { return !hobbyOf(d, null); }).slice(-1)[0] || "";
+      return { name: junk ? "" : name.slice(0, 120), detail: detail.slice(0, 120), hobby: hobby, files: g.files.slice(0, 6), on: true };
+    }) };
+  }
+  function folderDialog(plan) {
+    var rows = plan.rows.slice(0, 300), more = plan.rows.length - rows.length;
+    var m = el("div", "modal"), box = el("div", "imp"); box.style.maxWidth = "640px";
+    box.appendChild(el("p", null, rows.length + " item" + (rows.length === 1 ? "" : "s") + " found" + (more > 0 ? " (first 300; do the rest in another pass)" : "") + (plan.skipped ? ". " + plan.skipped + " non-photo file" + (plan.skipped === 1 ? "" : "s") + " skipped." : ".") + " Fix any names, untick what you don't want."));
+    var list = el("div"); list.style.cssText = "display:grid;gap:8px;max-height:52vh;overflow:auto;margin-top:10px"; box.appendChild(list);
+    rows.forEach(function (r) {
+      var row = el("div"); row.style.cssText = "display:grid;grid-template-columns:auto 56px 1fr 150px;gap:8px;align-items:center";
+      var on = el("input"); on.type = "checkbox"; on.checked = true; on.onchange = function () { r.on = on.checked; upd(); }; on.style.cssText = "width:16px;height:16px;accent-color:#fbbf24";
+      var th = new Image(); th.style.cssText = "width:56px;height:56px;object-fit:cover;border-radius:8px;background:#0b0f17"; th.alt = ""; th.src = URL.createObjectURL(r.files[0]);
+      var nm = el("input"); nm.value = r.name; nm.placeholder = "Name this item"; nm.maxLength = 120; nm.oninput = function () { r.name = nm.value; };
+      var hs = document.createElement("select"); Object.keys(HOBBIES).forEach(function (k) { var o = document.createElement("option"); o.value = k; o.textContent = HOBBIES[k]; hs.appendChild(o); }); hs.value = r.hobby; hs.addEventListener("change", function () { r.hobby = hs.value; });
+      [on, th, nm, hs].forEach(function (x) { row.appendChild(x); }); list.appendChild(row); skin(hs);
+      if (r.files.length > 1) nm.title = r.files.length + " photos";
+    });
+    var st = el("div", "pv"); box.appendChild(st);
+    var act = el("div", "row"); act.style.marginTop = "14px"; var cancel = el("button", "ghost", "Cancel"), go = el("button", null, "Import"); act.appendChild(cancel); act.appendChild(go); box.appendChild(act);
+    m.appendChild(box); document.body.appendChild(m);
+    function upd() { var n = rows.filter(function (r) { return r.on; }).length; st.textContent = n + " to import. Unnamed ones become drafts you can name afterwards."; go.disabled = !n; } upd();
+    function close() { m.remove(); } cancel.onclick = close;
+    go.onclick = function () {
+      var todo = rows.filter(function (r) { return r.on; }); if (items.length + todo.length > 3000) { notify("That would go over 3,000 items."); return; }
+      go.disabled = cancel.disabled = true; var done = 0, p = Promise.resolve();
+      todo.forEach(function (r) {
+        p = p.then(function () {
+          st.textContent = "Importing " + (done + 1) + " of " + todo.length + "…"; var pids = [], q = Promise.resolve();
+          r.files.forEach(function (f) { q = q.then(function () { return shrink(f).then(function (b) { var id = uid(); return putPhoto(id, b).then(function () { pids.push(id); }); }).catch(function () {}); }); });
+          return q.then(function () { if (!pids.length) return; var named = r.name.trim();
+            items.push({ id: uid(), hobby: r.hobby, name: named || "Untitled item", detail: r.detail, cond: "", qty: 1, paid: null, value: null, status: "own", notes: "", added: stamp(), photos: pids, draft: !named }); done++; });
+        });
+      });
+      p.then(function () { save(); render(); close(); notify("Imported " + done + " item" + (done === 1 ? "" : "s") + " from the folder."); });
+    };
+  }
+  $("fold").onclick = function () { $("foldf").click(); };
+  $("foldf").onchange = function () { var files = Array.prototype.slice.call(this.files); this.value = ""; if (!files.length) return; var plan = planFolder(files); if (!plan.rows.length) { notify("No photos found in that folder."); return; } folderDialog(plan); };
+
+  /* ---------- optional account + sync (items, and photos once signed in) ---------- */
   var SK = "collectandcrawl.sync.v1", meta;
   try { meta = JSON.parse(localStorage.getItem(SK) || "null"); } catch (e) { meta = null; }
   if (!meta || typeof meta !== "object") meta = { since: 0, h: {}, email: null };
   function saveMeta() { try { localStorage.setItem(SK, JSON.stringify(meta)); } catch (e) {} }
-  function strip(i) { var c = Object.assign({}, i); delete c.photos; return c; }
+  function strip(i) { return Object.assign({}, i); }  // photo ids travel with the item; the images themselves go through /api/photos
   function hash(i) { return JSON.stringify(strip(i)); }
   var syncing = false, again = false, timer = null;
   function setSt(t) { var e = $("acst"); if (e) e.textContent = t || ""; }
@@ -584,18 +657,41 @@
         if (ri.deleted) { items = items.filter(function (x) { return x.id !== ri.id; }); delete meta.h[ri.id]; return; }
         if (!ri.data || typeof ri.data !== "object") return;
         var mine = items.filter(function (x) { return x.id === ri.id; })[0];
-        var rec = Object.assign({}, ri.data, { id: ri.id, photos: mine && Array.isArray(mine.photos) ? mine.photos : [] });
+        var rec = Object.assign({}, ri.data, { id: ri.id, photos: Array.isArray(ri.data.photos) ? ri.data.photos.filter(function (x) { return typeof x === "string"; }).slice(0, 12) : (mine && Array.isArray(mine.photos) ? mine.photos : []) });
         if (mine) items = items.map(function (x) { return x.id === ri.id ? rec : x; }); else items.push(rec);
         meta.h[ri.id] = hash(rec);
       });
       out.forEach(function (o) { if (got[o.id]) return; if (o.deleted) delete meta.h[o.id]; else { var m = items.filter(function (x) { return x.id === o.id; })[0]; if (m) meta.h[o.id] = hash(m); } });
       meta.since = r.srv; saveMeta();
       try { localStorage.setItem(KEY, JSON.stringify(items)); } catch (e) {}
-      render(); setSt("Synced " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + ". Photos stay on this device.");
+      render(); setSt("Synced " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + "."); return syncPhotos();
     }).catch(function (e) {
       if (e.status === 401) { meta.email = null; saveMeta(); drawAcct(); setSt("You were signed out. Sign in again to keep syncing."); }
       else setSt("Couldn't sync: " + e.message + ". Your data is safe on this device.");
     }).then(function () { syncing = false; if (again) { again = false; schedule(); } });
+  }
+  remotePhoto = function (id) {
+    if (!meta.email) return Promise.resolve(null);
+    return fetch("/api/photos/" + encodeURIComponent(id), { credentials: "same-origin" }).then(function (r) { return r.ok ? r.blob() : null; }).then(function (b) {
+      if (!b) return null; putPhoto(id, b).catch(function () {}); return (urlCache[id] = URL.createObjectURL(b)); }).catch(function () { return null; });
+  };
+  function syncPhotos() {  // push photos this device has that the account doesn't; other devices fetch them when viewed
+    meta.up = meta.up || {};
+    var want = {}; items.forEach(function (i) { (i.photos || []).forEach(function (p) { want[p] = 1; }); });
+    var todo = Object.keys(want).filter(function (p) { return !meta.up[p]; }), n = 0, full = false, chain = Promise.resolve();
+    todo.forEach(function (pid) {
+      chain = chain.then(function () {
+        if (full) return;
+        return getPhoto(pid).then(function (b) {
+          if (!b) return;
+          setSt("Uploading photos " + (++n) + "/" + todo.length + "…");
+          return fetch("/api/photos/" + encodeURIComponent(pid), { method: "PUT", credentials: "same-origin", headers: { "Content-Type": "image/jpeg" }, body: b }).then(function (r) {
+            if (r.ok) { meta.up[pid] = 1; saveMeta(); } else if (r.status === 413) full = true;
+          });
+        }).catch(function () {});
+      });
+    });
+    return chain.then(function () { if (full) setSt("Photo storage is full. Remove some photos to add more."); else if (n) setSt("Synced, with " + n + " photo" + (n === 1 ? "" : "s") + " uploaded."); });
   }
   function schedule() { if (!meta.email) return; clearTimeout(timer); timer = setTimeout(doSync, 1500); }
   var _save = save; save = function () { _save(); schedule(); };
@@ -649,7 +745,7 @@
         api("/api/auth/request", "POST", { email: inp.value, remember: rc.checked }).then(function () { setSt("Check your inbox for the link (valid 15 minutes). Open it on this device."); }).catch(function (e) { setSt(e.message); }).then(function () { b.disabled = false; });
       };
       a.appendChild(b); a.appendChild(rl);
-      var pv = el("span", "st"); pv.appendChild(document.createTextNode("Unticked is for shared computers (signed out after a day). ")); var pa = el("a", null, "Privacy"); pa.href = "/privacy"; pv.appendChild(pa); a.appendChild(pv);
+      var pv = el("span", "st"); pv.appendChild(document.createTextNode("Unticked is for shared computers (signed out after a day). ")); var pa = el("a", null, "How it works & privacy"); pa.href = "/privacy"; pv.appendChild(pa); a.appendChild(pv);
     }
     var st = el("span", "st"); st.id = "acst"; a.appendChild(st);
   }
@@ -692,7 +788,7 @@
   }
   var _draw = drawAcct; drawAcct = function () { _draw(); drawSettings(); };
   drawAcct();
-  api("/api/me", "GET").then(function (m) { meta.email = m.email; saveMeta(); drawAcct(); doSync(); }).catch(function (e) { if (e.status === 401 && meta.email) { meta.email = null; saveMeta(); drawAcct(); } });
+  api("/api/me", "GET").then(function (m) { meta.email = m.email; aiOn = !!m.ai; saveMeta(); drawAcct(); showIdent(); doSync(); }).catch(function (e) { if (e.status === 401 && meta.email) { meta.email = null; saveMeta(); drawAcct(); } });
   ['hobby', 'status', 'fh', 'fs'].forEach(function (id) { skin($(id)); });
   render();
 })();
