@@ -103,7 +103,7 @@ def send_login_email(email: str, link: str) -> None:
     body = json.dumps({"from": MAIL_FROM, "to": [email], "subject": "Your Collect & Crawl sign-in link",
                        "text": f"Open this link to sign in (it works once and expires in 15 minutes):\n\n{link}\n\nIf you didn't ask for this, ignore this email."}).encode()
     req = urllib.request.Request("https://api.resend.com/emails", data=body, method="POST",
-                                 headers={"Authorization": f"Bearer {RESEND_API_KEY}", "Content-Type": "application/json"})
+                                 headers={"Authorization": f"Bearer {RESEND_API_KEY}", "Content-Type": "application/json", "User-Agent": "collectandcrawl/1.0"})
     try:
         urllib.request.urlopen(req, timeout=10).read()
     except urllib.error.HTTPError as e:  # never reveal mail failures to the caller
