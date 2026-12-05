@@ -60,7 +60,7 @@
   <h1>Collect <span>&amp;</span> Crawl</h1>
   <p>Free crawlers for in-person hobbies and places. Pick a branch and see what's near you.</p>
   <p style="margin-top:14px"><a class="mycol" href="/collection.html">My collection →</a> <a id="who" href="/collection.html" style="margin-left:12px;color:#a1a1aa;font-size:14px">Sign in</a></p>
-  <script>fetch("/api/me",{credentials:"same-origin"}).then(function(r){return r.ok?r.json():null}).then(function(m){if(m){var w=document.getElementById("who");w.textContent="Signed in as "+m.email;if(m.admin){var a=document.createElement("a");a.href="/admin";a.textContent=" · Admin";a.style.cssText="color:#fbbf24;font-weight:600";w.appendChild(a);}}}).catch(function(){});</script>
+  <script>fetch("/api/me",{credentials:"same-origin"}).then(function(r){return r.ok?r.json():null}).then(function(m){if(m){var w=document.getElementById("who");w.textContent="Signed in as "+m.email;if(m.admin){var a=document.createElement("a");a.href="/admin";a.textContent="Admin";a.style.cssText="margin-left:10px;color:#fbbf24;font-size:12px;font-weight:700;text-decoration:none;border:1px solid #fbbf2466;border-radius:999px;padding:3px 10px;background:#fbbf2414;vertical-align:1px";w.parentNode.appendChild(a);}}}).catch(function(){});</script>
 </header>
 
 <main class="web" aria-label="Crawlers">
