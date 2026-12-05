@@ -82,3 +82,17 @@ def test_short_session_and_headers(caplog):
         assert "max-age" not in r.headers["set-cookie"].lower()
         assert c.get("/").headers["x-frame-options"] == "DENY"
         assert "frame-ancestors 'none'" in c.get("/privacy").headers["content-security-policy"]
+
+def test_passkey_endpoints(caplog):
+    with TestClient(main.app) as c:
+        assert c.post("/api/passkey/register/options").status_code == 401
+        o = c.post("/api/passkey/login/options").json()
+        assert o["options"]["rpId"] == "testserver" and o["cid"]
+        bad = {"id": "nope", "rawId": "nope", "type": "public-key", "response": {}}
+        assert c.post("/api/passkey/login/verify", json={"cid": o["cid"], "credential": bad}).status_code == 400
+        assert c.post("/api/passkey/login/verify", json={"cid": o["cid"], "credential": bad}).status_code == 400  # challenge was single use
+        login(c, caplog, "k@x.co")
+        r = c.post("/api/passkey/register/options").json()
+        assert r["options"]["authenticatorSelection"]["residentKey"] == "required" and r["options"]["user"]["name"] == "k@x.co"
+        assert c.post("/api/passkey/register/verify", json={"cid": r["cid"], "credential": bad}).status_code == 400
+        assert c.get("/api/passkeys").json() == {"passkeys": []}
