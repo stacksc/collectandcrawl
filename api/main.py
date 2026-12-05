@@ -99,6 +99,7 @@ CREATE TABLE IF NOT EXISTS meetups (id INTEGER PRIMARY KEY AUTOINCREMENT, user_i
   kind TEXT NOT NULL, text TEXT NOT NULL DEFAULT '', expires INTEGER NOT NULL, created INTEGER NOT NULL, hidden INTEGER NOT NULL DEFAULT 0, UNIQUE (user_id, site, show_id, kind));
 CREATE INDEX IF NOT EXISTS meetups_show ON meetups(site, show_id);
 CREATE TABLE IF NOT EXISTS reports (meetup_id INTEGER NOT NULL, reporter INTEGER NOT NULL, created INTEGER NOT NULL, PRIMARY KEY (meetup_id, reporter));
+CREATE TABLE IF NOT EXISTS feedback (id INTEGER PRIMARY KEY AUTOINCREMENT, created INTEGER NOT NULL, source TEXT NOT NULL, message TEXT NOT NULL, contact TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS prefs (user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS stars (user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, key TEXT NOT NULL, data TEXT NOT NULL, added INTEGER NOT NULL, PRIMARY KEY (user_id, key));
 CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires INTEGER NOT NULL, ttl INTEGER NOT NULL DEFAULT 15552000);
@@ -761,6 +762,52 @@ def report_meetup(body: ReportIn, req: Request, resp: Response):
     return {"ok": True}
 
 
+# ───────────── feedback (anyone, no account) ─────────────
+class FeedbackIn(BaseModel):
+    message: str = Field(min_length=3, max_length=2000)
+    contact: str = Field(default="", max_length=200)
+    source: str = Field(default="", max_length=60)
+    website: str = ""  # honeypot: real people leave this empty
+
+
+def send_mail(to: str, subject: str, text: str) -> None:
+    if not RESEND_API_KEY:
+        log.warning("MAIL NOT CONFIGURED; would send to %s: %s", to, subject)
+        return
+    body = json.dumps({"from": MAIL_FROM, "to": [to], "subject": subject, "text": text}).encode()
+    req = urllib.request.Request("https://api.resend.com/emails", data=body, method="POST",
+                                 headers={"Authorization": f"Bearer {RESEND_API_KEY}", "Content-Type": "application/json", "User-Agent": "collectandcrawl/1.0"})
+    try:
+        urllib.request.urlopen(req, timeout=10).read()
+    except Exception as e:
+        log.error("mail failed: %s", type(e).__name__)
+
+
+@app.post("/api/feedback")
+def feedback(body: FeedbackIn, req: Request):
+    same_origin(req)
+    if body.website:
+        return {"ok": True}  # a bot; pretend it worked
+    if limited("fb:" + client_ip(req), 5, 3600):
+        raise HTTPException(429, "Thanks! That's plenty for now. Try again later.")
+    src = re.sub(r"[^A-Za-z0-9.\-]", "", body.source)[:60]
+    msg, contact = re.sub(r"[\x00-\x08\x0b-\x1f]", " ", body.message).strip(), re.sub(r"[\x00-\x1f]", " ", body.contact).strip()
+    with db() as c:
+        c.execute("INSERT INTO feedback(created,source,message,contact) VALUES(?,?,?,?)", (now(), src, msg, contact))
+    if ADMIN_EMAILS:
+        send_mail(sorted(ADMIN_EMAILS)[0], f"Feedback from {src or 'the hub'}", f"{msg}\n\nReply to: {contact or '(not given)'}")
+    return {"ok": True}
+
+
+@app.get("/api/admin/feedback")
+def admin_feedback(req: Request, resp: Response):
+    u = current_user(req, resp)
+    if u["email"].lower() not in ADMIN_EMAILS:
+        raise HTTPException(403, "Not an admin")
+    with db() as c:
+        return {"items": [dict(r) for r in c.execute("SELECT id, created, source, message, contact FROM feedback ORDER BY id DESC LIMIT 100")]}
+
+
 # ───────────── sync ─────────────
 class SyncItem(BaseModel):
     id: str = Field(min_length=1, max_length=40, pattern=r"^[A-Za-z0-9_-]+$")
@@ -833,7 +880,7 @@ def health():
 
 
 # ───────────── static pages ─────────────
-PAGES = {"admin": "admin.html", "connect": "connect.html", "privacy": "privacy.html", "how-it-works": "privacy.html", "": "index.html", "index.html": "index.html", "collection.html": "collection.html", "favicon.svg": "favicon.svg"}
+PAGES = {"feedback": "feedback.html", "admin": "admin.html", "connect": "connect.html", "privacy": "privacy.html", "how-it-works": "privacy.html", "": "index.html", "index.html": "index.html", "collection.html": "collection.html", "favicon.svg": "favicon.svg"}
 
 
 @app.get("/{path:path}", include_in_schema=False)

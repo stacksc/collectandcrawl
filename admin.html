@@ -22,5 +22,11 @@ fetch("/api/admin/stats",{credentials:"same-origin"}).then(function(r){ if(r.sta
   +'<div class="card"><h2>Finders linked to accounts</h2>'+conn+'</div>'
   +'<div class="card"><h2>Photo identifications, last 14 days</h2>'+bars(d.ai)+'</div>'
   +'<div class="card"><h2>Services</h2><div class="row"><span>Email (Resend)</span><b class="'+(d.mail_on?"ok":"off")+'">'+(d.mail_on?"on":"off")+'</b></div><div class="row"><span>Photo identify</span><b class="'+(d.ai_on?"ok":"off")+'">'+(d.ai_on?"on":"off")+'</b></div><div class="row"><span>Database size</span><b>'+d.db_mb+' MB</b></div></div>';
+  return fetch("/api/admin/feedback",{credentials:"same-origin"}).then(function(r){return r.json()}).then(function(f){
+    var h='<div class="card"><h2>Feedback ('+f.items.length+')</h2>';
+    if(!f.items.length) h+='<div class="row"><span>Nothing yet.</span></div>';
+    f.items.forEach(function(x){ var d=document.createElement("div"); d.className="row"; d.style.cssText="display:block"; var s=document.createElement("div"); s.textContent=x.message; var t=document.createElement("small"); t.style.color="#71717a"; t.textContent=new Date(x.created*1000).toLocaleString()+" · "+(x.source||"hub")+(x.contact?" · "+x.contact:""); d.appendChild(s); d.appendChild(t); h+=d.outerHTML; });
+    o.insertAdjacentHTML("beforeend",h+'</div>');
+  });
 }).catch(function(){});
 </script>
