@@ -259,3 +259,20 @@ def _suggest(client):
     assert client.post("/api/suggest", json={"name": "Bot", "dates": "x x x", "place": "y y y", "website": "spam"}).json() == {"ok": True}
     assert client.get("/api/admin/suggestions").status_code in (401, 403)
     assert client.get("/suggest").status_code == 200
+
+
+def test_digest(caplog, monkeypatch):
+    sent = []
+    monkeypatch.setattr(main, "send_mail", lambda to, subj, text: sent.append((to, subj, text)))
+    monkeypatch.setattr(main, "_weekend_shows", lambda z, r: [("cardcrawl.cloud", {"id": "x1", "name": "Test Show", "start_date": "2027-01-09", "end_date": "2027-01-10", "city": "Aurora", "state_abbrev": "IL", "distance_mi": 12.4, "source": "listing"})])
+    with TestClient(main.app) as c:
+        login(c, caplog, "dg@b.co")
+        assert c.put("/api/digest", json={"enabled": True}).status_code == 400  # no ZIP yet
+        c.put("/api/prefs", json={"zip": "60142", "radius": 50})
+        assert c.put("/api/digest", json={"enabled": True}).json()["enabled"] is True
+        assert main.run_digest() == 1 and main.run_digest() == 0  # once per week
+        assert "not yet confirmed" in sent[-1][2] and "k=digest" in sent[-1][2]
+        m = re.search(r"unsubscribe\?u=(\d+)&t=([\w-]+)&k=digest", sent[-1][2])
+        assert c.post("/api/unsubscribe", data={"u": m.group(1), "t": m.group(2), "k": "digest"}).status_code == 200
+        assert c.get("/api/digest").json()["enabled"] is False
+        assert c.post("/api/digest/preview").status_code == 200
