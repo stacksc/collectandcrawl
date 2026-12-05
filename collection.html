@@ -822,16 +822,17 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
   document.addEventListener("click", function () { Array.prototype.forEach.call(document.querySelectorAll(".mn.open"), function (m) { m.classList.remove("open"); }); });
   $("morebtn").onclick = function (ev) { ev.stopPropagation(); $("moremn").classList.toggle("open"); };
   function resetSession() { meta.email = null; meta.since = 0; meta.h = {}; meta.up = {}; saveMeta(); drawAcct(); }
+  var isAdmin = false;
   function drawAcct() {
     var a = $("acct"); a.textContent = "";
     if (meta.email) {
       a.appendChild(el("div", "av", meta.email.charAt(0).toUpperCase()));
       var who = el("div", "who"); who.appendChild(el("b", null, meta.email)); var st = el("span", "st"); st.id = "acst"; st.textContent = "Signed in"; who.appendChild(st); a.appendChild(who);
       var b1 = el("button", "sm", "Sync now"); b1.onclick = doSync; a.appendChild(b1);
-      a.appendChild(mkMenu("Account", [
+      a.appendChild(mkMenu("Account", (isAdmin ? [["Admin dashboard", function () { location.href = "/admin"; }]] : []).concat([
         ["Sign out", function () { api("/api/auth/logout", "POST", {}).catch(function () {}).then(resetSession); }],
         ["Sign out everywhere", function () { ask("Sign out of all devices and disconnect every crawler site?", "Sign out everywhere", function () { api("/api/auth/logout-all", "POST", {}).catch(function () {}).then(resetSession); }); }],
-        ["Delete account", function () { ask("Delete your account and the copy of your list on the server? Items on this device stay.", "Delete account", function () { api("/api/account", "DELETE").then(resetSession); }); }, true]]));
+        ["Delete account", function () { ask("Delete your account and the copy of your list on the server? Items on this device stay.", "Delete account", function () { api("/api/account", "DELETE").then(resetSession); }); }, true]])));
     } else {
       a.appendChild(el("span", null, "Sync across devices (optional):"));
       if (PK) { var pb = el("button", "sm", "Sign in with a passkey"); pb.onclick = function () { pb.disabled = true; pkLogin(true, function (m) { pb.disabled = false; if (m) setSt(m); }); }; a.appendChild(pb); a.appendChild(el("span", null, "or")); }
@@ -900,7 +901,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
   }
   var _draw = drawAcct; drawAcct = function () { _draw(); drawSettings(); };
   drawAcct();
-  api("/api/me", "GET").then(function (m) { meta.email = m.email; aiOn = !!m.ai; saveMeta(); drawAcct(); showIdent(); doSync(); }).catch(function (e) { if (e.status === 401 && meta.email) { meta.email = null; saveMeta(); drawAcct(); } });
+  api("/api/me", "GET").then(function (m) { meta.email = m.email; aiOn = !!m.ai; isAdmin = !!m.admin; saveMeta(); drawAcct(); showIdent(); doSync(); }).catch(function (e) { if (e.status === 401 && meta.email) { meta.email = null; saveMeta(); drawAcct(); } });
   ['hobby', 'status', 'fh', 'fs'].forEach(function (id) { skin($(id)); });
   render();
 })();
