@@ -41,7 +41,7 @@ COOKIE = "cc_session"
 LINK_TTL = 15 * 60
 SESSION_TTL = 180 * 24 * 3600  # "remember me": sliding, renewed on use
 SHORT_TTL = 24 * 3600          # shared computer: one day, browser-session cookie
-SITES = ["cardcrawl.cloud", "recordcrawl.cloud", "bladecrawl.cloud", "coincrawl.cloud", "hauntings.cloud"]
+SITES = ["cardcrawl.cloud", "recordcrawl.cloud", "bladecrawl.cloud", "coincrawl.cloud", "comiccrawl.cloud", "hauntings.cloud"]
 MAX_ITEMS = 3000
 MAX_ITEM_BYTES = 4000
 
@@ -590,7 +590,7 @@ def delete_photo(pid: str, req: Request, resp: Response):
 # ───────────── "identify from photo" (opt-in; the photo is sent to Anthropic's API and not stored) ─────────────
 AI_SYSTEM = ("You help a hobbyist catalogue collectibles from one photo. Reply with ONLY a JSON object with these keys: "
              '"name" (short title, e.g. "1986 Fleer Michael Jordan #57 rookie card"), "detail" (set, maker, artist, year, mint mark, or similar), '
-             '"hobby" (one of: cards, records, coins, knives, minerals, hauntings, other), "cond" (a grade or condition only if clearly visible, e.g. a slab label; otherwise ""), '
+             '"hobby" (one of: cards, records, coins, knives, comics, minerals, hauntings, other), "cond" (a grade or condition only if clearly visible, e.g. a slab label; otherwise ""), '
              '"notes" (one short sentence of what to double-check), "confidence" ("high", "medium" or "low"). Never guess a price. If you cannot tell, use low confidence and say what is visible.')
 
 
@@ -625,7 +625,7 @@ async def identify(req: Request, resp: Response):
     except Exception as e:
         log.error("identify failed: %s", type(e).__name__)
         raise HTTPException(502, "Couldn't identify that photo. You can still fill it in by hand.")
-    hobbies = {"cards", "records", "coins", "knives", "minerals", "hauntings", "other"}
+    hobbies = {"cards", "records", "coins", "knives", "comics", "minerals", "hauntings", "other"}
     clean = lambda k, n: str(guess.get(k, ""))[:n].strip()
     return {"name": clean("name", 120), "detail": clean("detail", 120), "cond": clean("cond", 40), "notes": clean("notes", 200),
             "hobby": guess.get("hobby") if guess.get("hobby") in hobbies else "other", "confidence": guess.get("confidence") if guess.get("confidence") in ("high", "medium", "low") else "low",

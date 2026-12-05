@@ -7,7 +7,7 @@ import json
 import urllib.error
 import urllib.request
 
-SITES = {"CardCrawl": "https://cardcrawl.cloud", "RecordCrawl": "https://recordcrawl.cloud", "BladeCrawl": "https://bladecrawl.cloud", "CoinCrawl": "https://coincrawl.cloud"}
+SITES = {"CardCrawl": "https://cardcrawl.cloud", "RecordCrawl": "https://recordcrawl.cloud", "BladeCrawl": "https://bladecrawl.cloud", "CoinCrawl": "https://coincrawl.cloud", "ComicCrawl": "https://comiccrawl.cloud"}
 UA = "Mozilla/5.0 (compatible; CollectCrawlFreshness/1.0)"
 STALE_DAYS = 60
 LINKS_PER_SITE = 40
