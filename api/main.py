@@ -103,6 +103,7 @@ CREATE TABLE IF NOT EXISTS meetups (id INTEGER PRIMARY KEY AUTOINCREMENT, user_i
   kind TEXT NOT NULL, text TEXT NOT NULL DEFAULT '', expires INTEGER NOT NULL, created INTEGER NOT NULL, hidden INTEGER NOT NULL DEFAULT 0, UNIQUE (user_id, site, show_id, kind));
 CREATE INDEX IF NOT EXISTS meetups_show ON meetups(site, show_id);
 CREATE TABLE IF NOT EXISTS reports (meetup_id INTEGER NOT NULL, reporter INTEGER NOT NULL, created INTEGER NOT NULL, PRIMARY KEY (meetup_id, reporter));
+CREATE TABLE IF NOT EXISTS suggestions (id INTEGER PRIMARY KEY AUTOINCREMENT, created INTEGER NOT NULL, source TEXT NOT NULL DEFAULT '', name TEXT NOT NULL, dates TEXT NOT NULL, place TEXT NOT NULL, link TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '', contact TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'new');
 CREATE TABLE IF NOT EXISTS feedback (id INTEGER PRIMARY KEY AUTOINCREMENT, created INTEGER NOT NULL, source TEXT NOT NULL, message TEXT NOT NULL, contact TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS freshness_runs (id INTEGER PRIMARY KEY AUTOINCREMENT, ran INTEGER NOT NULL, report TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS reminders (user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, enabled INTEGER NOT NULL DEFAULT 0, token TEXT NOT NULL);
@@ -818,6 +819,63 @@ def feedback(body: FeedbackIn, req: Request):
     return {"ok": True}
 
 
+# ───────────── show suggestions (anyone; nothing goes public until an admin confirms the date) ─────────────
+class SuggestIn(BaseModel):
+    name: str = Field(min_length=3, max_length=140)
+    dates: str = Field(min_length=3, max_length=80)
+    place: str = Field(min_length=3, max_length=120)
+    link: str = Field(default="", max_length=300)
+    notes: str = Field(default="", max_length=600)
+    contact: str = Field(default="", max_length=200)
+    source: str = Field(default="", max_length=60)
+    website: str = ""  # honeypot
+
+
+def _clean(t: str) -> str:
+    return re.sub(r"[\x00-\x1f]", " ", t).strip()
+
+
+@app.post("/api/suggest")
+def suggest(body: SuggestIn, req: Request):
+    same_origin(req)
+    if body.website:
+        return {"ok": True}
+    if limited("sg:" + client_ip(req), 8, 3600):
+        raise HTTPException(429, "Thanks! That's plenty for now. Try again later.")
+    link = _clean(body.link)
+    if link and not re.match(r"^https?://[^\s]+$", link):
+        raise HTTPException(400, "The link should start with http:// or https://")
+    f = {k: _clean(getattr(body, k)) for k in ("name", "dates", "place", "notes", "contact")}
+    src = re.sub(r"[^A-Za-z0-9.\-]", "", body.source)[:60]
+    with db() as c:
+        c.execute("INSERT INTO suggestions(created,source,name,dates,place,link,notes,contact) VALUES(?,?,?,?,?,?,?,?)", (now(), src, f["name"], f["dates"], f["place"], link, f["notes"], f["contact"]))
+    if ADMIN_EMAILS:
+        send_mail(sorted(ADMIN_EMAILS)[0], f"Show suggestion for {src or 'the hub'}: {f['name']}", f"{f['name']}\n{f['dates']}\n{f['place']}\n{link}\n\n{f['notes']}\n\nReply to: {f['contact'] or '(not given)'}")
+    return {"ok": True}
+
+
+@app.get("/api/admin/suggestions")
+def admin_suggestions(req: Request, resp: Response):
+    require_admin(req, resp)
+    with db() as c:
+        return {"items": [dict(r) for r in c.execute("SELECT * FROM suggestions ORDER BY (status='new') DESC, id DESC LIMIT 200")]}
+
+
+class SuggestStatus(BaseModel):
+    status: str
+
+
+@app.post("/api/admin/suggestions/{sid}")
+def admin_suggestion_set(sid: int, body: SuggestStatus, req: Request, resp: Response):
+    same_origin(req)
+    require_admin(req, resp)
+    if body.status not in ("new", "added", "rejected"):
+        raise HTTPException(400, "Bad status")
+    with db() as c:
+        c.execute("UPDATE suggestions SET status=? WHERE id=?", (body.status, sid))
+    return {"ok": True}
+
+
 @app.get("/api/admin/feedback")
 def admin_feedback(req: Request, resp: Response):
     require_admin(req, resp)
@@ -976,7 +1034,7 @@ def health():
 
 
 # ───────────── static pages ─────────────
-PAGES = {"about": "about.html", "manifest.webmanifest": "manifest.webmanifest", "sw.js": "sw.js", "icon-192.png": "icon-192.png", "icon-512.png": "icon-512.png", "apple-touch-icon.png": "apple-touch-icon.png", "feedback": "feedback.html", "admin": "admin.html", "connect": "connect.html", "privacy": "privacy.html", "how-it-works": "privacy.html", "": "index.html", "index.html": "index.html", "collection.html": "collection.html", "favicon.svg": "favicon.svg", "og.png": "og.png"}
+PAGES = {"about": "about.html", "manifest.webmanifest": "manifest.webmanifest", "sw.js": "sw.js", "icon-192.png": "icon-192.png", "icon-512.png": "icon-512.png", "apple-touch-icon.png": "apple-touch-icon.png", "feedback": "feedback.html", "admin": "admin.html", "connect": "connect.html", "privacy": "privacy.html", "how-it-works": "privacy.html", "": "index.html", "index.html": "index.html", "collection.html": "collection.html", "favicon.svg": "favicon.svg", "og.png": "og.png", "suggest": "suggest.html"}
 
 
 # ───────────── monthly freshness report ─────────────
@@ -1038,7 +1096,7 @@ def robots():
 
 @app.get("/sitemap.xml", include_in_schema=False)
 def sitemap():
-    pages = ["", "about", "how-it-works", "feedback"]
+    pages = ["", "about", "how-it-works", "feedback", "suggest"]
     urls = [f"<url><loc>{SITE_URL}/{p}</loc></url>" for p in pages]
     return Response('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + "\n".join(urls) + "\n</urlset>\n", media_type="application/xml")
 

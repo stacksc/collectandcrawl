@@ -26,7 +26,8 @@
 <button id="b">Send</button><div id="err" role="alert"></div></form>
 <div id="done"><b>Thank you.</b> We read every message. <a href="/">Back to the crawlers</a></div></div>
 <script>
-var q=new URLSearchParams(location.search), from=(q.get("from")||"").slice(0,60), kind=q.get("kind"), showId=(q.get("show")||"").slice(0,90), showName=(q.get("name")||"").slice(0,120);
+var q=new URLSearchParams(location.search); if(q.get("kind")==="suggest"){location.replace("/suggest?from="+encodeURIComponent((q.get("from")||"").slice(0,60)));}
+var from=(q.get("from")||"").slice(0,60), kind=q.get("kind"), showId=(q.get("show")||"").slice(0,90), showName=(q.get("name")||"").slice(0,120);
 var ta=document.getElementById("m");
 if(kind==="suggest"){document.querySelector("h1").textContent="Suggest a show";document.querySelector(".sub").textContent="Know a show we're missing? Tell us what you know. The organizer's own page is the most useful thing to include.";ta.value="Show name:\nDate(s):\nCity, state:\nOrganizer page or link:\n";ta.placeholder="";}
 if(showId){document.querySelector("h1").textContent="Report a problem";document.querySelector(".sub").textContent="What's wrong with this listing? A wrong date, a closed venue, a dead link?";ta.value="About: "+(showName||showId)+" ("+showId+")\n\nWhat's wrong:\n";}
