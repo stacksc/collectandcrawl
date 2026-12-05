@@ -61,14 +61,20 @@
   .boxh { font-weight:700; font-size:18px; padding-right:60px; }
   #boxx { position:fixed; top:14px; right:16px; }
   @media (max-width:640px) { th.hide, td.hide { display:none; } }
+.acct{border:1px solid #27272a;background:#11151f;border-radius:12px;padding:12px 14px;margin:0 0 14px;font-size:14px;color:#a1a1aa;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.acct input{background:#0b0f17;border:1px solid #3f3f46;color:#f4f4f5;border-radius:8px;padding:8px 10px;font-size:14px;min-width:200px;flex:1}
+.acct button{background:#fbbf24;color:#1a1005;border:0;border-radius:8px;padding:8px 12px;font-weight:700;cursor:pointer;font-size:13px}
+.acct button.g{background:transparent;color:#a1a1aa;border:1px solid #3f3f46;font-weight:500}
+.acct .st{flex-basis:100%;font-size:12px}
 </style>
 </head>
 <body>
 <div class="wrap">
   <div class="top"><a class="home" href="/">Collect <span>&amp;</span> Crawl</a><a href="/">← Back to the finders</a></div>
   <h1>My collection</h1>
-  <p class="sub">Keep track of what you own and what you're hunting for, across every hobby. It lives only on this device: no account, nothing uploaded, and photos are shrunk and stored here too. Back up now and then.</p>
+  <p class="sub">Keep track of what you own and what you're hunting for, across every hobby. It lives on this device by default: no account needed, and photos are shrunk and stored here. Optionally sign in with your email to keep your list in sync across devices (photos stay on the device, so back those up).</p>
 
+  <div id="acct" class="acct"></div>
   <div id="remind" hidden></div>
   <div class="stats" id="stats"></div>
 
@@ -391,6 +397,74 @@
       r.readAsText(f);
     }
   };
+
+  /* ---------- optional account + sync (items only; photos never leave the device) ---------- */
+  var SK = "collectandcrawl.sync.v1", meta;
+  try { meta = JSON.parse(localStorage.getItem(SK) || "null"); } catch (e) { meta = null; }
+  if (!meta || typeof meta !== "object") meta = { since: 0, h: {}, email: null };
+  function saveMeta() { try { localStorage.setItem(SK, JSON.stringify(meta)); } catch (e) {} }
+  function strip(i) { var c = Object.assign({}, i); delete c.photos; return c; }
+  function hash(i) { return JSON.stringify(strip(i)); }
+  var syncing = false, again = false, timer = null;
+  function setSt(t) { var e = $("acst"); if (e) e.textContent = t || ""; }
+  function api(path, method, body) {
+    return fetch(path, { method: method, credentials: "same-origin", headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) { var e = new Error(j.detail || "Error"); e.status = r.status; throw e; } return j; }); });
+  }
+  function doSync() {
+    if (!meta.email) return Promise.resolve();
+    if (syncing) { again = true; return Promise.resolve(); }
+    syncing = true; setSt("Syncing…");
+    var out = [], now = Date.now(), seen = {};
+    items.forEach(function (i) { seen[i.id] = 1; var h = hash(i); if (meta.h[i.id] !== h) out.push({ id: i.id, updated: now, data: strip(i) }); });
+    Object.keys(meta.h).forEach(function (id) { if (!seen[id]) out.push({ id: id, updated: now, deleted: true }); });
+    return api("/api/sync", "POST", { since: meta.since, items: out }).then(function (r) {
+      var got = {};
+      r.items.forEach(function (ri) {
+        got[ri.id] = 1;
+        if (ri.deleted) { items = items.filter(function (x) { return x.id !== ri.id; }); delete meta.h[ri.id]; return; }
+        if (!ri.data || typeof ri.data !== "object") return;
+        var mine = items.filter(function (x) { return x.id === ri.id; })[0];
+        var rec = Object.assign({}, ri.data, { id: ri.id, photos: mine && Array.isArray(mine.photos) ? mine.photos : [] });
+        if (mine) items = items.map(function (x) { return x.id === ri.id ? rec : x; }); else items.push(rec);
+        meta.h[ri.id] = hash(rec);
+      });
+      out.forEach(function (o) { if (got[o.id]) return; if (o.deleted) delete meta.h[o.id]; else { var m = items.filter(function (x) { return x.id === o.id; })[0]; if (m) meta.h[o.id] = hash(m); } });
+      meta.since = r.srv; saveMeta();
+      try { localStorage.setItem(KEY, JSON.stringify(items)); } catch (e) {}
+      render(); setSt("Synced " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + ". Photos stay on this device.");
+    }).catch(function (e) {
+      if (e.status === 401) { meta.email = null; saveMeta(); drawAcct(); setSt("You were signed out. Sign in again to keep syncing."); }
+      else setSt("Couldn't sync: " + e.message + ". Your data is safe on this device.");
+    }).then(function () { syncing = false; if (again) { again = false; schedule(); } });
+  }
+  function schedule() { if (!meta.email) return; clearTimeout(timer); timer = setTimeout(doSync, 1500); }
+  var _save = save; save = function () { _save(); schedule(); };
+  function drawAcct() {
+    var a = $("acct"); a.textContent = "";
+    if (meta.email) {
+      a.appendChild(el("span", null, "Signed in as " + meta.email));
+      var b1 = el("button", null, "Sync now"); b1.onclick = doSync;
+      var b2 = el("button", "g", "Sign out"); b2.onclick = function () { api("/api/auth/logout", "POST", {}).catch(function () {}).then(function () { meta.email = null; meta.since = 0; meta.h = {}; saveMeta(); drawAcct(); }); };
+      var b3 = el("button", "g", "Delete account"); b3.onclick = function () {
+        if (!confirm("Delete your account and the copy of your list on the server? Items on this device stay.")) return;
+        api("/api/account", "DELETE").then(function () { meta.email = null; meta.since = 0; meta.h = {}; saveMeta(); drawAcct(); });
+      };
+      [b1, b2, b3].forEach(function (b) { a.appendChild(b); });
+    } else {
+      a.appendChild(el("span", null, "Sync across devices (optional):"));
+      var inp = el("input"); inp.type = "email"; inp.placeholder = "you@example.com"; inp.autocomplete = "email"; a.appendChild(inp);
+      var b = el("button", null, "Email me a sign-in link");
+      b.onclick = function () {
+        b.disabled = true;
+        api("/api/auth/request", "POST", { email: inp.value }).then(function () { setSt("Check your inbox for the link (valid 15 minutes). Open it on this device."); }).catch(function (e) { setSt(e.message); }).then(function () { b.disabled = false; });
+      };
+      a.appendChild(b);
+    }
+    var st = el("span", "st"); st.id = "acst"; a.appendChild(st);
+  }
+  drawAcct();
+  api("/api/me", "GET").then(function (m) { meta.email = m.email; saveMeta(); drawAcct(); doSync(); }).catch(function (e) { if (e.status === 401 && meta.email) { meta.email = null; saveMeta(); drawAcct(); } });
   render();
 })();
 </script>

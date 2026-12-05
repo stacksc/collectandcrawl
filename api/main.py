@@ -1,0 +1,273 @@
+"""Collect & Crawl hub: serves the static pages and an optional account API for syncing "My collection".
+
+Privacy by design: we store an email address and the item records a person chooses to sync. Nothing else.
+Sign-in is by one-time email link (no passwords). Photos never leave the device. Local-only use needs no account.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import os
+import secrets
+import sqlite3
+import time
+import urllib.request
+from collections import defaultdict, deque
+from contextlib import contextmanager
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from pydantic import BaseModel, Field
+
+ROOT = Path(__file__).resolve().parent.parent
+DB_PATH = Path(os.getenv("HUB_DB", "/data/hub.db"))
+SITE_URL = os.getenv("SITE_URL", "https://collectandcrawl.cloud").rstrip("/")
+RESEND_API_KEY = os.getenv("RESEND_API_KEY", "")
+MAIL_FROM = os.getenv("MAIL_FROM", "Collect & Crawl <login@collectandcrawl.cloud>")
+COOKIE = "cc_session"
+LINK_TTL = 15 * 60
+SESSION_TTL = 60 * 24 * 3600
+MAX_ITEMS = 3000
+MAX_ITEM_BYTES = 4000
+
+log = logging.getLogger("hub")
+app = FastAPI(title="Collect & Crawl hub", docs_url=None, redoc_url=None, openapi_url=None)
+
+
+def now() -> int:
+    return int(time.time())
+
+
+def h(s: str) -> str:
+    return hashlib.sha256(s.encode()).hexdigest()
+
+
+@contextmanager
+def db():
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(DB_PATH, timeout=10)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA foreign_keys=ON")
+    try:
+        yield conn
+        conn.commit()
+    finally:
+        conn.close()
+
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, email TEXT UNIQUE NOT NULL, created INTEGER NOT NULL, srv INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS links (token_hash TEXT PRIMARY KEY, email TEXT NOT NULL, expires INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS items (user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, id TEXT NOT NULL, data TEXT, updated INTEGER NOT NULL,
+  deleted INTEGER NOT NULL DEFAULT 0, srv INTEGER NOT NULL, PRIMARY KEY (user_id, id));
+CREATE INDEX IF NOT EXISTS items_srv ON items(user_id, srv);
+"""
+
+
+@app.on_event("startup")
+def _init() -> None:
+    with db() as c:
+        c.executescript(SCHEMA)
+        c.execute("DELETE FROM links WHERE expires < ?", (now(),))
+        c.execute("DELETE FROM sessions WHERE expires < ?", (now(),))
+
+
+# ───────────── rate limiting (in memory; one machine) ─────────────
+_hits: dict[str, deque] = defaultdict(deque)
+
+
+def limited(key: str, limit: int, per: int) -> bool:
+    q, t = _hits[key], time.time()
+    while q and q[0] < t - per:
+        q.popleft()
+    if len(q) >= limit:
+        return True
+    q.append(t)
+    return False
+
+
+def client_ip(req: Request) -> str:
+    return req.client.host if req.client else "?"
+
+
+# ───────────── mail ─────────────
+def send_login_email(email: str, link: str) -> None:
+    if not RESEND_API_KEY:
+        log.warning("MAIL NOT CONFIGURED; login link for %s: %s", email, link)  # dev only
+        return
+    body = json.dumps({"from": MAIL_FROM, "to": [email], "subject": "Your Collect & Crawl sign-in link",
+                       "text": f"Open this link to sign in (it works once and expires in 15 minutes):\n\n{link}\n\nIf you didn't ask for this, ignore this email."}).encode()
+    req = urllib.request.Request("https://api.resend.com/emails", data=body, method="POST",
+                                 headers={"Authorization": f"Bearer {RESEND_API_KEY}", "Content-Type": "application/json"})
+    try:
+        urllib.request.urlopen(req, timeout=10).read()
+    except Exception as e:  # never reveal mail failures to the caller
+        log.error("email send failed: %s", type(e).__name__)
+
+
+# ───────────── auth ─────────────
+class EmailIn(BaseModel):
+    email: str = Field(max_length=254)
+
+
+def valid_email(e: str) -> bool:
+    e = e.strip()
+    return 3 <= len(e) <= 254 and "@" in e and " " not in e and e.rsplit("@", 1)[1].count(".") >= 1 and not e.startswith("@")
+
+
+def same_origin(req: Request) -> None:
+    """Reject cross-site browser requests that change state."""
+    origin = req.headers.get("origin")
+    if origin and origin.rstrip("/") != SITE_URL and not origin.startswith("http://localhost") and not origin.startswith("http://testserver"):
+        raise HTTPException(403, "Bad origin")
+
+
+def current_user(req: Request) -> sqlite3.Row:
+    tok = req.cookies.get(COOKIE)
+    if not tok:
+        raise HTTPException(401, "Not signed in")
+    with db() as c:
+        row = c.execute("SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires>?", (h(tok), now())).fetchone()
+    if not row:
+        raise HTTPException(401, "Not signed in")
+    return row
+
+
+@app.post("/api/auth/request")
+def auth_request(body: EmailIn, req: Request):
+    same_origin(req)
+    email = body.email.strip().lower()
+    # always answer the same way so this can't be used to find out who has an account
+    if not valid_email(email):
+        raise HTTPException(400, "Enter a valid email address")
+    if limited("ip:" + client_ip(req), 20, 3600) or limited("em:" + email, 5, 3600):
+        raise HTTPException(429, "Too many requests. Try again later.")
+    tok = secrets.token_urlsafe(32)
+    with db() as c:
+        c.execute("INSERT INTO links(token_hash,email,expires) VALUES(?,?,?)", (h(tok), email, now() + LINK_TTL))
+    send_login_email(email, f"{SITE_URL}/auth/verify?token={tok}")
+    return {"ok": True}
+
+
+@app.get("/auth/verify", response_class=HTMLResponse)
+def verify_page(token: str = ""):
+    """Landing page for the emailed link. A button (not the GET itself) consumes the token, so mail scanners that pre-open links can't burn it."""
+    safe = "".join(ch for ch in token if ch.isalnum() or ch in "-_")[:80]
+    return HTMLResponse(f"""<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><meta name=robots content=noindex>
+<title>Sign in | Collect &amp; Crawl</title><body style="font-family:system-ui;background:#0b0f17;color:#f4f4f5;display:grid;place-items:center;min-height:100vh;margin:0">
+<form method=post action="/api/auth/verify" style="text-align:center;max-width:340px;padding:20px"><h1 style="margin:0 0 8px">Collect <span style="color:#fbbf24">&amp;</span> Crawl</h1>
+<p style="color:#a1a1aa">Tap to finish signing in on this device.</p><input type=hidden name=token value="{safe}">
+<button style="background:#fbbf24;color:#1a1005;border:0;border-radius:10px;padding:12px 22px;font-weight:700;font-size:16px;cursor:pointer">Sign in</button></form>""",
+                        headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
+
+
+@app.post("/api/auth/verify")
+async def verify(req: Request):
+    form = await req.form()
+    tok = str(form.get("token", ""))
+    if limited("v:" + client_ip(req), 30, 3600):
+        raise HTTPException(429, "Too many attempts")
+    with db() as c:
+        row = c.execute("SELECT * FROM links WHERE token_hash=? AND expires>?", (h(tok), now())).fetchone()
+        if not row:
+            return HTMLResponse("<meta charset=utf-8><body style='font-family:system-ui;background:#0b0f17;color:#f4f4f5;padding:40px'>That link has expired or was already used. <a style='color:#fbbf24' href='/collection.html'>Request a new one</a>.", status_code=400)
+        c.execute("DELETE FROM links WHERE token_hash=?", (h(tok),))
+        c.execute("INSERT OR IGNORE INTO users(email,created) VALUES(?,?)", (row["email"], now()))
+        uid = c.execute("SELECT id FROM users WHERE email=?", (row["email"],)).fetchone()["id"]
+        sess = secrets.token_urlsafe(32)
+        c.execute("INSERT INTO sessions(token_hash,user_id,expires) VALUES(?,?,?)", (h(sess), uid, now() + SESSION_TTL))
+    resp = RedirectResponse("/collection.html?signedin=1", status_code=303)
+    resp.set_cookie(COOKIE, sess, max_age=SESSION_TTL, httponly=True, secure=SITE_URL.startswith("https"), samesite="lax", path="/")
+    return resp
+
+
+@app.get("/api/me")
+def me(req: Request):
+    u = current_user(req)
+    return {"email": u["email"]}
+
+
+@app.post("/api/auth/logout")
+def logout(req: Request, resp: Response):
+    same_origin(req)
+    tok = req.cookies.get(COOKIE)
+    if tok:
+        with db() as c:
+            c.execute("DELETE FROM sessions WHERE token_hash=?", (h(tok),))
+    resp.delete_cookie(COOKIE, path="/")
+    return {"ok": True}
+
+
+@app.delete("/api/account")
+def delete_account(req: Request, resp: Response):
+    same_origin(req)
+    u = current_user(req)
+    with db() as c:
+        c.execute("DELETE FROM users WHERE id=?", (u["id"],))  # cascades to sessions and items
+    resp.delete_cookie(COOKIE, path="/")
+    return {"ok": True}
+
+
+# ───────────── sync ─────────────
+class SyncItem(BaseModel):
+    id: str = Field(min_length=1, max_length=40, pattern=r"^[A-Za-z0-9_-]+$")
+    updated: int = Field(ge=0, le=4_102_444_800_000)  # client clock, ms
+    deleted: bool = False
+    data: dict | None = None
+
+
+class SyncIn(BaseModel):
+    since: int = Field(ge=0, default=0)
+    items: list[SyncItem] = Field(default_factory=list, max_length=MAX_ITEMS)
+
+
+@app.post("/api/sync")
+def sync(body: SyncIn, req: Request):
+    """Two-way sync. Per item, the newer client timestamp wins; deletions are kept as tombstones so they reach other devices."""
+    same_origin(req)
+    u = current_user(req)
+    if limited("sync:%d" % u["id"], 120, 3600):
+        raise HTTPException(429, "Too many syncs. Try again later.")
+    with db() as c:
+        srv = c.execute("SELECT srv FROM users WHERE id=?", (u["id"],)).fetchone()["srv"]
+        total = c.execute("SELECT COUNT(*) n FROM items WHERE user_id=? AND deleted=0", (u["id"],)).fetchone()["n"]
+        for it in body.items:
+            data = None
+            if not it.deleted:
+                data = json.dumps(it.data or {}, separators=(",", ":"))
+                if len(data.encode()) > MAX_ITEM_BYTES:
+                    raise HTTPException(413, "An item is too large")
+            cur = c.execute("SELECT updated, deleted FROM items WHERE user_id=? AND id=?", (u["id"], it.id)).fetchone()
+            if cur and cur["updated"] >= it.updated:
+                continue  # server copy is newer or the same
+            if not cur and not it.deleted:
+                if total >= MAX_ITEMS:
+                    raise HTTPException(413, "Item limit reached")
+                total += 1
+            srv += 1
+            c.execute("INSERT INTO items(user_id,id,data,updated,deleted,srv) VALUES(?,?,?,?,?,?) ON CONFLICT(user_id,id) DO UPDATE SET data=excluded.data, updated=excluded.updated, deleted=excluded.deleted, srv=excluded.srv",
+                      (u["id"], it.id, data, it.updated, int(it.deleted), srv))
+        c.execute("UPDATE users SET srv=? WHERE id=?", (srv, u["id"]))
+        rows = c.execute("SELECT id, data, updated, deleted, srv FROM items WHERE user_id=? AND srv>? ORDER BY srv", (u["id"], body.since)).fetchall()
+    return {"srv": srv, "items": [{"id": r["id"], "updated": r["updated"], "deleted": bool(r["deleted"]), "data": json.loads(r["data"]) if r["data"] else None} for r in rows]}
+
+
+@app.get("/api/health")
+def health():
+    return {"ok": True}
+
+
+# ───────────── static pages ─────────────
+PAGES = {"": "index.html", "index.html": "index.html", "collection.html": "collection.html", "favicon.svg": "favicon.svg"}
+
+
+@app.get("/{path:path}", include_in_schema=False)
+def static(path: str):
+    f = PAGES.get(path.strip("/"))
+    if not f:
+        raise HTTPException(404, "Not found")
+    return FileResponse(ROOT / f, headers={"Cache-Control": "no-cache"})
