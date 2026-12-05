@@ -1,20 +1,95 @@
 <!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Privacy | Collect &amp; Crawl</title>
-<style>html{background:#0b0f17}</style><body style="font-family:system-ui,-apple-system,sans-serif;background:#0b0f17;color:#e4e4e7;margin:0;line-height:1.6">
-<div style="max-width:640px;margin:0 auto;padding:36px 20px 70px">
-<p><a href="/" style="color:#fbbf24;text-decoration:none;font-weight:700">Collect <span>&amp;</span> Crawl</a></p>
-<h1 style="letter-spacing:-1px">Privacy</h1>
-<p style="color:#a1a1aa">Short version: the finders are read-only and need nothing from you. An account is optional, and we keep as little as we can.</p>
-<h2>Without an account</h2>
-<p>My collection runs entirely in your browser. Items and photos stay on your device and are never uploaded.</p>
-<h2>With an account</h2>
-<ul><li><b>Email address</b>, used only to send your sign-in link.</li>
-<li><b>Your items</b> (names, notes, prices and so on) so they can sync between your devices. <b>Photos are never uploaded.</b></li>
-<li><b>Saved settings and starred shows</b> (ZIP code, radius, shows you star), if you use them.</li>
-<li>If you add a <b>passkey</b>: its public key and a name for it. The secret never leaves your device, and we never see your fingerprint or face.</li>
-<li>A sign-in cookie, and a token if you connect a finder site. Both can be revoked by signing out everywhere.</li></ul>
-<p>We don't sell or share your data, run ads or use tracking. Email is sent through Resend. The data lives on Fly.io, and backups may be kept in cloud storage.</p>
-<h2>Your controls</h2>
-<p>Sign out, sign out everywhere, or <b>Delete account</b> on the My collection page. Deleting removes your email, items, settings and stars from our server. Contact us through the repository to ask about anything else.</p>
-<p style="color:#71717a;font-size:13px">This is a hobby project run by an individual, and this page describes what the software does.</p>
+<title>How it works &amp; privacy | Collect &amp; Crawl</title>
+<meta name="description" content="How Collect & Crawl works, what it stores, and the controls you have.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>
+  :root{--bg:#0b0f17;--amber:#fbbf24;--muted:#a1a1aa;--line:#27272a;--card:#111827}
+  html{background:var(--bg)} *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;color:#e4e4e7;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Helvetica,Arial,sans-serif;line-height:1.6;background:radial-gradient(ellipse 70% 38% at 50% 0%,#3b2a0c,var(--bg) 70%) no-repeat}
+  a{color:var(--amber)} .wrap{max-width:860px;margin:0 auto;padding:28px 20px 80px}
+  .top{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:14px} .top .home{color:#f4f4f5;text-decoration:none;font-weight:700} .top .home span{color:var(--amber)}
+  h1{font-size:clamp(30px,6vw,46px);letter-spacing:-1.2px;margin:26px 0 8px;line-height:1.1} .lead{color:var(--muted);font-size:18px;max-width:640px;margin:0 0 26px}
+  nav.toc{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 30px} nav.toc a{font-size:13px;text-decoration:none;color:#d4d4d8;border:1px solid #3f3f46;border-radius:999px;padding:5px 12px} nav.toc a:hover{border-color:var(--amber);color:var(--amber)}
+  h2{font-size:22px;letter-spacing:-.4px;margin:40px 0 6px;scroll-margin-top:16px} h2 .n{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--amber);color:#1a1005;font-size:14px;font-weight:800;margin-right:9px;vertical-align:2px}
+  p{margin:8px 0} .muted{color:var(--muted)}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin:14px 0}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px} .card b{display:block;margin-bottom:3px;color:#fafafa} .card span{color:var(--muted);font-size:14px}
+  .flow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0;font-size:14px} .flow .s{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px} .flow i{color:var(--amber);font-style:normal}
+  table{width:100%;border-collapse:collapse;margin:14px 0;font-size:14px;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden} th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top} th{color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.04em} tr:last-child td{border-bottom:0}
+  .scroll{overflow-x:auto} .tag{display:inline-block;font-size:12px;border:1px solid #3f3f46;border-radius:999px;padding:1px 9px;color:#d4d4d8;margin:1px 4px 1px 0}
+  .call{border-left:3px solid var(--amber);background:#141a26;border-radius:0 10px 10px 0;padding:10px 14px;margin:14px 0}
+  ul{padding-left:20px;margin:8px 0} li{margin:4px 0}
+  .foot{margin-top:50px;color:#71717a;font-size:13px}
+</style>
+<body><div class="wrap">
+<div class="top"><a class="home" href="/">Collect <span>&amp;</span> Crawl</a><a href="/collection.html">My collection →</a></div>
+
+<h1>How it works, and what we do with your data</h1>
+<p class="lead">Collect &amp; Crawl helps you find collector shows and keep track of what you own. You can use all of it without an account. If you make one, here is exactly what it does.</p>
+<nav class="toc"><a href="#finders">Finders</a><a href="#collection">My collection</a><a href="#account">Accounts</a><a href="#ai">Photo identify</a><a href="#stored">What we store</a><a href="#safe">Security</a><a href="#controls">Your controls</a></nav>
+
+<h2 id="finders"><span class="n">1</span>The finders</h2>
+<p>CardCrawl, RecordCrawl, BladeCrawl, CoinCrawl and Hauntings are read-only directories of shows near you. Search by ZIP, radius, state and date, and see them on a map.</p>
+<div class="cards">
+  <div class="card"><b>Dates are checked by hand</b><span>A show is listed as confirmed only when the organizer's own page, a club or the venue states the date. Anything else carries an amber “Unconfirmed date” badge.</span></div>
+  <div class="card"><b>Nothing for sale</b><span>No marketplace, no ads, no tracking scripts. We count page visits without cookies or personal data. “Use my location” is used only to find nearby shows.</span></div>
+  <div class="card"><b>Always confirm</b><span>Dates and venues change. Use the organizer link on each show before you travel.</span></div>
 </div>
+
+<h2 id="collection"><span class="n">2</span>My collection</h2>
+<p>A private inventory for every hobby: what you own, what you're hunting, what you paid, and what it's worth. It <b>lives in your browser by default</b>. Nothing is uploaded unless you sign in.</p>
+<p class="muted">Ways to add items quickly:</p>
+<div class="cards">
+  <div class="card"><b>Keep-going form</b><span>After you add an item, the form stays open with the hobby, status and condition carried over.</span></div>
+  <div class="card"><b>Snap or pick photos</b><span>One photo becomes one draft item. Name the drafts afterwards, one after another.</span></div>
+  <div class="card"><b>Import a folder</b><span>Point at a folder of photos. Subfolders set the hobby, file names set the item, and front/back shots group together. You review everything before it's added.</span></div>
+  <div class="card"><b>Import a spreadsheet</b><span>Bring a CSV from Excel or Sheets and match your columns to ours. Duplicates are skipped.</span></div>
+</div>
+<p>Without an account, <b>back up now and then</b> (“Back up with photos” makes one file). Clearing your browser data erases a device-only collection.</p>
+
+<h2 id="account"><span class="n">3</span>Accounts (optional)</h2>
+<div class="flow"><span class="s">Enter your email</span><i>→</i><span class="s">Tap the link we send</span><i>→</i><span class="s">Signed in</span><i>→</i><span class="s">Add a passkey for one-tap next time</span></div>
+<ul>
+  <li><b>No passwords.</b> You sign in with an emailed one-time link (valid 15 minutes, works once) or a <b>passkey</b>: Face ID, Touch ID or a security key.</li>
+  <li><b>Sync.</b> Your items and their photos stay in step across your devices. The newest edit to an item wins. Deletes carry across.</li>
+  <li><b>Your finder settings.</b> Save a home ZIP and radius, and star shows on any finder. Link a finder from its “Sign in” button.</li>
+  <li><b>Keep me signed in</b> is on by default (up to 180 days, renewed as you use it). Untick it on a shared computer and you're signed out after a day.</li>
+</ul>
+
+<h2 id="ai"><span class="n">4</span>Identify from a photo (optional)</h2>
+<p>When you're signed in, an <b>Identify from photo</b> button can suggest a name, details, hobby and condition from a picture of the item.</p>
+<div class="call"><b>What happens to the photo:</b> only when you press the button, that one shrunk photo is sent to Anthropic's API to produce the suggestion. We don't keep a copy for this feature. The result only fills empty fields, it is a guess, and you check it before saving. It never sets a price. There's a daily limit per person.</div>
+
+<h2 id="stored"><span class="n">5</span>What we store, and why</h2>
+<div class="scroll"><table>
+<tr><th>What</th><th>Where</th><th>Why</th></tr>
+<tr><td><b>Nothing</b>, if you don't sign in</td><td>Your device only</td><td>Your collection and photos never leave it.</td></tr>
+<tr><td>Email address</td><td>Our database (Fly.io)</td><td>To send your sign-in link and identify your account.</td></tr>
+<tr><td>Items you add</td><td>Our database</td><td>To sync them between your devices.</td></tr>
+<tr><td>Photos (shrunk to about 1000px)</td><td>Private cloud storage, readable only by your account</td><td>To show them on all your devices.</td></tr>
+<tr><td>Passkey public key and a name for it</td><td>Our database</td><td>To verify your passkey. The secret never leaves your device, and we never see your face or fingerprint.</td></tr>
+<tr><td>Saved ZIP, radius, starred shows</td><td>Our database</td><td>To personalise the finders you link.</td></tr>
+<tr><td>Sign-in cookie, finder tokens</td><td>Your browser</td><td>To keep you signed in. Only a hash is kept on our side.</td></tr>
+</table></div>
+<p><b>What we don't do:</b> sell or share your data, run ads, profile you, or read your collection for any purpose other than showing it to you. Sign-in emails go through Resend.</p>
+<p class="muted">Honest limits: your synced data isn't end-to-end encrypted. It's protected in transit and at rest by our hosting, but the person running the service could technically access it. If that matters for something, keep it device-only.</p>
+
+<h2 id="safe"><span class="n">6</span>Security, in plain words</h2>
+<ul>
+  <li>Sign-in links and tokens are stored only as hashes, are single use, and expire.</li>
+  <li>Your session cookie is HttpOnly, Secure and SameSite, so page scripts can't read it and other sites can't use it.</li>
+  <li>Each account sees only its own items and photos. Requests are rate-limited and size-limited.</li>
+  <li>The database is backed up nightly to a separate private bucket and kept 30 days. If you delete your account, it can remain in those backups until they expire.</li>
+</ul>
+
+<h2 id="controls"><span class="n">7</span>Your controls</h2>
+<div class="cards">
+  <div class="card"><b>Sign out / everywhere</b><span>Ends this session, or every session and every linked finder.</span></div>
+  <div class="card"><b>Remove a passkey</b><span>From the My collection page, any time.</span></div>
+  <div class="card"><b>Delete account</b><span>Removes your email, items, photos, settings and stars from our server. Items on your devices stay.</span></div>
+  <div class="card"><b>Export everything</b><span>JSON, CSV, or a full backup with photos, whether or not you have an account.</span></div>
+</div>
+<p><a href="/collection.html">Open My collection →</a></p>
+
+<p class="foot">Collect &amp; Crawl is a small independent project, and this page describes what the software actually does. If that changes, this page changes with it.</p>
+</div></body>

@@ -6,6 +6,7 @@ Sign-in is by one-time email link (no passwords). Photos never leave the device.
 from __future__ import annotations
 
 import hashlib
+import re
 import json
 import logging
 import os
@@ -23,10 +24,16 @@ from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
+from . import storage
+
 ROOT = Path(__file__).resolve().parent.parent
 DB_PATH = Path(os.getenv("HUB_DB", "/data/hub.db"))
 SITE_URL = os.getenv("SITE_URL", "https://collectandcrawl.cloud").rstrip("/")
 RESEND_API_KEY = os.getenv("RESEND_API_KEY", "")
+ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
+AI_MODEL = os.getenv("AI_MODEL", "claude-haiku-5-5")
+AI_PER_USER_DAY = int(os.getenv("AI_PER_USER_DAY", "20"))
+AI_TOTAL_DAY = int(os.getenv("AI_TOTAL_DAY", "300"))
 MAIL_FROM = os.getenv("MAIL_FROM", "Collect & Crawl <login@collectandcrawl.cloud>")
 COOKIE = "cc_session"
 LINK_TTL = 15 * 60
@@ -84,6 +91,8 @@ CREATE TABLE IF NOT EXISTS links (token_hash TEXT PRIMARY KEY, email TEXT NOT NU
 CREATE TABLE IF NOT EXISTS api_tokens (token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, site TEXT NOT NULL, created INTEGER NOT NULL, expires INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS passkeys (id TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, public_key BLOB NOT NULL, sign_count INTEGER NOT NULL DEFAULT 0, name TEXT NOT NULL, created INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS challenges (cid TEXT PRIMARY KEY, challenge BLOB NOT NULL, user_id INTEGER, expires INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS photos (user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, id TEXT NOT NULL, size INTEGER NOT NULL, created INTEGER NOT NULL, PRIMARY KEY (user_id, id));
+CREATE TABLE IF NOT EXISTS ai_usage (user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, day TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (user_id, day));
 CREATE TABLE IF NOT EXISTS prefs (user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS stars (user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, key TEXT NOT NULL, data TEXT NOT NULL, added INTEGER NOT NULL, PRIMARY KEY (user_id, key));
 CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires INTEGER NOT NULL, ttl INTEGER NOT NULL DEFAULT 15552000);
@@ -243,7 +252,7 @@ async def verify(req: Request):
 @app.get("/api/me")
 def me(req: Request, resp: Response):
     u = current_user(req, resp)
-    return {"email": u["email"]}
+    return {"email": u["email"], "ai": bool(ANTHROPIC_API_KEY)}
 
 
 @app.post("/api/auth/logout-all")
@@ -273,8 +282,12 @@ def logout(req: Request, resp: Response):
 def delete_account(req: Request, resp: Response):
     same_origin(req)
     u = current_user(req)
+    try:
+        storage.delete_prefix(f"photos/{u['id']}/")
+    except Exception:
+        log.error("photo cleanup failed for a deleted account")
     with db() as c:
-        c.execute("DELETE FROM users WHERE id=?", (u["id"],))  # cascades to sessions and items
+        c.execute("DELETE FROM users WHERE id=?", (u["id"],))  # cascades to sessions, items, photos
     resp.delete_cookie(COOKIE, path="/")
     return {"ok": True}
 
@@ -489,6 +502,112 @@ def pk_delete(pid: str, req: Request, resp: Response):
     return {"ok": True}
 
 
+# ───────────── photos (one shrunk JPEG each; owner-only) ─────────────
+PID_RE = r"^[A-Za-z0-9_-]{1,40}$"
+MAX_PHOTO = 1_500_000
+MAX_PHOTOS = 2000
+MAX_BYTES = 500_000_000
+
+
+@app.put("/api/photos/{pid}")
+async def put_photo(pid: str, req: Request, resp: Response):
+    same_origin(req)
+    u = current_user(req, resp)
+    if not re.match(PID_RE, pid):
+        raise HTTPException(400, "Bad id")
+    if int(req.headers.get("content-length") or 0) > MAX_PHOTO:
+        raise HTTPException(413, "Photo too large")
+    if limited("ph:%d" % u["id"], 1200, 3600):
+        raise HTTPException(429, "Too many uploads. Try again later.")
+    data = await req.body()
+    if len(data) > MAX_PHOTO:
+        raise HTTPException(413, "Photo too large")
+    if data[:3] != b"\xff\xd8\xff":
+        raise HTTPException(400, "Photos must be JPEG")
+    with db() as c:
+        have = c.execute("SELECT size FROM photos WHERE user_id=? AND id=?", (u["id"], pid)).fetchone()
+        n, total = c.execute("SELECT COUNT(*), COALESCE(SUM(size),0) FROM photos WHERE user_id=?", (u["id"],)).fetchone()
+        if not have and (n >= MAX_PHOTOS or total + len(data) > MAX_BYTES):
+            raise HTTPException(413, "Photo storage limit reached")
+        storage.put(f"photos/{u['id']}/{pid}", data)
+        c.execute("INSERT INTO photos(user_id,id,size,created) VALUES(?,?,?,?) ON CONFLICT(user_id,id) DO UPDATE SET size=excluded.size", (u["id"], pid, len(data), now()))
+    return {"ok": True}
+
+
+@app.get("/api/photos/{pid}")
+def get_photo(pid: str, req: Request, resp: Response):
+    u = current_user(req, resp)
+    if not re.match(PID_RE, pid):
+        raise HTTPException(400, "Bad id")
+    with db() as c:
+        if not c.execute("SELECT 1 FROM photos WHERE user_id=? AND id=?", (u["id"], pid)).fetchone():
+            raise HTTPException(404, "No such photo")
+    data = storage.get(f"photos/{u['id']}/{pid}")
+    if data is None:
+        raise HTTPException(404, "No such photo")
+    return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400", "Content-Disposition": "inline"})
+
+
+@app.delete("/api/photos/{pid}")
+def delete_photo(pid: str, req: Request, resp: Response):
+    same_origin(req)
+    u = current_user(req, resp)
+    if not re.match(PID_RE, pid):
+        raise HTTPException(400, "Bad id")
+    with db() as c:
+        if c.execute("DELETE FROM photos WHERE user_id=? AND id=?", (u["id"], pid)).rowcount:
+            try:
+                storage.delete(f"photos/{u['id']}/{pid}")
+            except Exception:
+                log.error("photo delete failed")
+    return {"ok": True}
+
+
+# ───────────── "identify from photo" (opt-in; the photo is sent to Anthropic's API and not stored) ─────────────
+AI_SYSTEM = ("You help a hobbyist catalogue collectibles from one photo. Reply with ONLY a JSON object with these keys: "
+             '"name" (short title, e.g. "1986 Fleer Michael Jordan #57 rookie card"), "detail" (set, maker, artist, year, mint mark, or similar), '
+             '"hobby" (one of: cards, records, coins, knives, minerals, hauntings, other), "cond" (a grade or condition only if clearly visible, e.g. a slab label; otherwise ""), '
+             '"notes" (one short sentence of what to double-check), "confidence" ("high", "medium" or "low"). Never guess a price. If you cannot tell, use low confidence and say what is visible.')
+
+
+@app.post("/api/identify")
+async def identify(req: Request, resp: Response):
+    same_origin(req)
+    u = current_user(req, resp)
+    if not ANTHROPIC_API_KEY:
+        raise HTTPException(503, "Photo identification isn't switched on yet.")
+    data = await req.body()
+    if len(data) > MAX_PHOTO or data[:3] != b"\xff\xd8\xff":
+        raise HTTPException(400, "Send one JPEG under 1.5 MB.")
+    day = time.strftime("%Y-%m-%d", time.gmtime())
+    with db() as c:
+        used = (c.execute("SELECT n FROM ai_usage WHERE user_id=? AND day=?", (u["id"], day)).fetchone() or {"n": 0})["n"]
+        total = c.execute("SELECT COALESCE(SUM(n),0) t FROM ai_usage WHERE day=?", (day,)).fetchone()["t"]
+        if used >= AI_PER_USER_DAY:
+            raise HTTPException(429, f"Daily limit reached ({AI_PER_USER_DAY} photos). Try again tomorrow.")
+        if total >= AI_TOTAL_DAY:
+            raise HTTPException(429, "Photo identification is busy today. Try again tomorrow.")
+        c.execute("INSERT INTO ai_usage(user_id,day,n) VALUES(?,?,1) ON CONFLICT(user_id,day) DO UPDATE SET n=n+1", (u["id"], day))
+    import base64
+    body = json.dumps({"model": AI_MODEL, "max_tokens": 400, "system": AI_SYSTEM, "messages": [{"role": "user", "content": [
+        {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": base64.b64encode(data).decode()}},
+        {"type": "text", "text": "Identify this item for my collection list."}]}]}).encode()
+    r = urllib.request.Request("https://api.anthropic.com/v1/messages", data=body, method="POST", headers={
+        "x-api-key": ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json", "User-Agent": "collectandcrawl/1.0"})
+    try:
+        out = json.loads(urllib.request.urlopen(r, timeout=40).read())
+        text = "".join(b.get("text", "") for b in out.get("content", []) if b.get("type") == "text")
+        guess = json.loads(text[text.index("{"): text.rindex("}") + 1])
+    except Exception as e:
+        log.error("identify failed: %s", type(e).__name__)
+        raise HTTPException(502, "Couldn't identify that photo. You can still fill it in by hand.")
+    hobbies = {"cards", "records", "coins", "knives", "minerals", "hauntings", "other"}
+    clean = lambda k, n: str(guess.get(k, ""))[:n].strip()
+    return {"name": clean("name", 120), "detail": clean("detail", 120), "cond": clean("cond", 40), "notes": clean("notes", 200),
+            "hobby": guess.get("hobby") if guess.get("hobby") in hobbies else "other", "confidence": guess.get("confidence") if guess.get("confidence") in ("high", "medium", "low") else "low",
+            "remaining": max(0, AI_PER_USER_DAY - used - 1)}
+
+
 # ───────────── sync ─────────────
 class SyncItem(BaseModel):
     id: str = Field(min_length=1, max_length=40, pattern=r"^[A-Za-z0-9_-]+$")
@@ -500,6 +619,23 @@ class SyncItem(BaseModel):
 class SyncIn(BaseModel):
     since: int = Field(ge=0, default=0)
     items: list[SyncItem] = Field(default_factory=list, max_length=MAX_ITEMS)
+
+
+def gc_photos(c, uid: int) -> None:
+    """Drop stored photos that no item references any more (after a one-hour grace for uploads in flight)."""
+    ref: set[str] = set()
+    for r in c.execute("SELECT data FROM items WHERE user_id=? AND deleted=0", (uid,)):
+        try:
+            ref.update(json.loads(r["data"] or "{}").get("photos", []))
+        except Exception:
+            pass
+    for r in c.execute("SELECT id FROM photos WHERE user_id=? AND created<?", (uid, now() - 3600)).fetchall():
+        if r["id"] not in ref:
+            c.execute("DELETE FROM photos WHERE user_id=? AND id=?", (uid, r["id"]))
+            try:
+                storage.delete(f"photos/{uid}/{r['id']}")
+            except Exception:
+                log.error("photo gc failed")
 
 
 @app.post("/api/sync")
@@ -515,6 +651,9 @@ def sync(body: SyncIn, req: Request, resp: Response):
         for it in body.items:
             data = None
             if not it.deleted:
+                ph = (it.data or {}).get("photos", [])
+                if not isinstance(ph, list) or len(ph) > 12 or not all(isinstance(x, str) and re.match(PID_RE, x) for x in ph):
+                    raise HTTPException(400, "Bad photo list")
                 data = json.dumps(it.data or {}, separators=(",", ":"))
                 if len(data.encode()) > MAX_ITEM_BYTES:
                     raise HTTPException(413, "An item is too large")
@@ -529,6 +668,8 @@ def sync(body: SyncIn, req: Request, resp: Response):
             c.execute("INSERT INTO items(user_id,id,data,updated,deleted,srv) VALUES(?,?,?,?,?,?) ON CONFLICT(user_id,id) DO UPDATE SET data=excluded.data, updated=excluded.updated, deleted=excluded.deleted, srv=excluded.srv",
                       (u["id"], it.id, data, it.updated, int(it.deleted), srv))
         c.execute("UPDATE users SET srv=? WHERE id=?", (srv, u["id"]))
+        if body.items:
+            gc_photos(c, u["id"])
         rows = c.execute("SELECT id, data, updated, deleted, srv FROM items WHERE user_id=? AND srv>? ORDER BY srv", (u["id"], body.since)).fetchall()
     return {"srv": srv, "items": [{"id": r["id"], "updated": r["updated"], "deleted": bool(r["deleted"]), "data": json.loads(r["data"]) if r["data"] else None} for r in rows]}
 
@@ -539,7 +680,7 @@ def health():
 
 
 # ───────────── static pages ─────────────
-PAGES = {"connect": "connect.html", "privacy": "privacy.html", "": "index.html", "index.html": "index.html", "collection.html": "collection.html", "favicon.svg": "favicon.svg"}
+PAGES = {"connect": "connect.html", "privacy": "privacy.html", "how-it-works": "privacy.html", "": "index.html", "index.html": "index.html", "collection.html": "collection.html", "favicon.svg": "favicon.svg"}
 
 
 @app.get("/{path:path}", include_in_schema=False)

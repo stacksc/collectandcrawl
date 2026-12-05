@@ -96,3 +96,52 @@ def test_passkey_endpoints(caplog):
         assert r["options"]["authenticatorSelection"]["residentKey"] == "required" and r["options"]["user"]["name"] == "k@x.co"
         assert c.post("/api/passkey/register/verify", json={"cid": r["cid"], "credential": bad}).status_code == 400
         assert c.get("/api/passkeys").json() == {"passkeys": []}
+
+def test_photos(caplog, tmp_path, monkeypatch):
+    monkeypatch.setenv("HUB_PHOTOS", str(tmp_path))
+    jpg = b"\xff\xd8\xff" + b"x" * 100
+    with TestClient(main.app) as a, TestClient(main.app) as b:
+        assert a.put("/api/photos/p1", content=jpg).status_code == 401
+        login(a, caplog, "ph1@x.co"); login(b, caplog, "ph2@x.co")
+        assert a.put("/api/photos/p1", content=jpg).status_code == 200
+        assert a.get("/api/photos/p1").content == jpg
+        assert b.get("/api/photos/p1").status_code == 404       # not the owner
+        assert a.put("/api/photos/p2", content=b"GIF89a").status_code == 400
+        assert a.put("/api/photos/p3", content=b"\xff\xd8\xff" + b"x" * 2_000_000).status_code == 413
+        assert a.put("/api/photos/bad id", content=jpg).status_code in (400, 404, 422)
+        item = {"id": "i1", "updated": 1, "data": {"name": "x", "photos": ["p1"]}}
+        assert a.post("/api/sync", json={"items": [item]}).status_code == 200
+        item["data"]["photos"] = ["../etc"]; item["id"] = "i2"
+        assert a.post("/api/sync", json={"items": [item]}).status_code == 400
+        assert a.delete("/api/photos/p1").status_code == 200 and a.get("/api/photos/p1").status_code == 404
+        a.put("/api/photos/p4", content=jpg)
+        assert a.delete("/api/account").status_code == 200
+        assert not list(tmp_path.rglob("p4"))
+
+def test_photo_gc(caplog, tmp_path, monkeypatch):
+    monkeypatch.setenv("HUB_PHOTOS", str(tmp_path))
+    jpg = b"\xff\xd8\xff" + b"x" * 50
+    with TestClient(main.app) as a:
+        login(a, caplog, "gc@x.co")
+        a.put("/api/photos/keep", content=jpg); a.put("/api/photos/orphan", content=jpg)
+        a.post("/api/sync", json={"items": [{"id": "i", "updated": 1, "data": {"name": "x", "photos": ["keep"]}}]})
+        assert a.get("/api/photos/orphan").status_code == 200  # inside the grace hour
+        with main.db() as c:
+            c.execute("UPDATE photos SET created=1")
+        a.post("/api/sync", json={"items": [{"id": "j", "updated": 2, "data": {"name": "y"}}]})
+        assert a.get("/api/photos/orphan").status_code == 404 and a.get("/api/photos/keep").status_code == 200
+
+def test_identify_off_and_limits(caplog, monkeypatch):
+    jpg = b"\xff\xd8\xff" + b"x" * 50
+    with TestClient(main.app) as c:
+        assert c.post("/api/identify", content=jpg).status_code == 401
+        login(c, caplog, "ai@x.co")
+        assert c.get("/api/me").json()["ai"] is False
+        assert c.post("/api/identify", content=jpg).status_code == 503   # no key configured
+        monkeypatch.setattr(main, "ANTHROPIC_API_KEY", "k")
+        assert c.post("/api/identify", content=b"notajpeg").status_code == 400
+        def boom(*a, **k): raise OSError("net")
+        monkeypatch.setattr(main.urllib.request, "urlopen", boom)
+        assert c.post("/api/identify", content=jpg).status_code == 502
+        monkeypatch.setattr(main, "AI_PER_USER_DAY", 1)
+        assert c.post("/api/identify", content=jpg).status_code == 429
