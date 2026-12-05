@@ -54,6 +54,9 @@ app.add_middleware(CORSMiddleware, allow_origins=[f"https://{s}" for s in SITES]
 
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
+    host = (request.headers.get("host") or "").split(":")[0].lower()
+    if host.startswith("www.") and host[4:] == RP_ID:  # passkeys are bound to one origin: always use the bare domain
+        return RedirectResponse(SITE_URL + request.url.path + ("?" + request.url.query if request.url.query else ""), status_code=308)
     resp = await call_next(request)
     resp.headers.setdefault("X-Content-Type-Options", "nosniff")
     resp.headers.setdefault("X-Frame-Options", "DENY")
@@ -462,7 +465,8 @@ def pk_reg_verify(body: PkRegIn, req: Request, resp: Response):
         ch = take_challenge(c, body.cid, u["id"])
         try:
             v = verify_registration_response(credential=body.credential, expected_challenge=ch, expected_rp_id=RP_ID, expected_origin=SITE_URL)
-        except Exception:
+        except Exception as e:
+            print("passkey register failed:", repr(e), flush=True)
             raise HTTPException(400, "Couldn't verify that passkey.")
         c.execute("INSERT OR REPLACE INTO passkeys(id,user_id,public_key,sign_count,name,created) VALUES(?,?,?,?,?,?)",
                   (bytes_to_base64url(v.credential_id), u["id"], v.credential_public_key, v.sign_count, body.name.strip() or "Passkey", now()))
@@ -500,7 +504,8 @@ def pk_login_verify(body: PkLoginIn, req: Request, resp: Response):
         try:
             v = verify_authentication_response(credential=body.credential, expected_challenge=ch, expected_rp_id=RP_ID, expected_origin=SITE_URL,
                                                credential_public_key=bytes(pk["public_key"]), credential_current_sign_count=pk["sign_count"])
-        except Exception:
+        except Exception as e:
+            print("passkey login failed:", repr(e), flush=True)
             raise HTTPException(400, "Couldn't verify that passkey.")
         c.execute("UPDATE passkeys SET sign_count=? WHERE id=?", (v.new_sign_count, cred_id))
         sess, ttl = secrets.token_urlsafe(32), (SESSION_TTL if body.remember else SHORT_TTL)
