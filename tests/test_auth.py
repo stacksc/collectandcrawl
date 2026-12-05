@@ -192,3 +192,20 @@ def test_feedback(caplog, monkeypatch):
         msgs = [i["message"] for i in c.get("/api/admin/feedback").json()["items"]]
         assert "The date is wrong" in msgs and "spam spam" not in msgs
         assert c.get("/feedback").status_code == 200
+
+def test_reminders(caplog, monkeypatch):
+    sent = []
+    monkeypatch.setattr(main, "send_mail", lambda to, subject, text: sent.append((to, subject, text)))
+    with TestClient(main.app) as c:
+        login(c, caplog, "rem@x.co")
+        star = {"site": "cardcrawl.cloud", "name": "Soon Show", "date": "2027-03-10", "place": "Columbus, OH", "url": "https://cardcrawl.cloud/show/x"}
+        far = {**star, "name": "Far Show", "date": "2027-09-01"}
+        c.put("/api/stars/a", json=star); c.put("/api/stars/b", json=far)
+        assert main.run_reminders("2027-03-05") == 0                 # not opted in
+        assert c.put("/api/reminders", json={"enabled": True}).json() == {"enabled": True}
+        assert main.run_reminders("2027-03-05") == 1 and "Soon Show" in sent[0][2] and "Far Show" not in sent[0][2]
+        assert main.run_reminders("2027-03-06") == 0                 # already sent, never twice
+        link = re.search(r"unsubscribe\?u=(\d+)&t=([\w-]+)", sent[0][2])
+        assert c.post("/api/unsubscribe", data={"u": link.group(1), "t": "wrong"}).status_code == 400
+        assert c.post("/api/unsubscribe", data={"u": link.group(1), "t": link.group(2)}).status_code == 200
+        assert c.get("/api/reminders").json() == {"enabled": False}

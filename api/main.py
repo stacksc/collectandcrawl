@@ -11,6 +11,7 @@ import json
 import logging
 import os
 import secrets
+import threading
 import sqlite3
 import time
 import urllib.error
@@ -100,6 +101,8 @@ CREATE TABLE IF NOT EXISTS meetups (id INTEGER PRIMARY KEY AUTOINCREMENT, user_i
 CREATE INDEX IF NOT EXISTS meetups_show ON meetups(site, show_id);
 CREATE TABLE IF NOT EXISTS reports (meetup_id INTEGER NOT NULL, reporter INTEGER NOT NULL, created INTEGER NOT NULL, PRIMARY KEY (meetup_id, reporter));
 CREATE TABLE IF NOT EXISTS feedback (id INTEGER PRIMARY KEY AUTOINCREMENT, created INTEGER NOT NULL, source TEXT NOT NULL, message TEXT NOT NULL, contact TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS reminders (user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, enabled INTEGER NOT NULL DEFAULT 0, token TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS reminder_log (user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, key TEXT NOT NULL, sent INTEGER NOT NULL, PRIMARY KEY (user_id, key));
 CREATE TABLE IF NOT EXISTS prefs (user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS stars (user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, key TEXT NOT NULL, data TEXT NOT NULL, added INTEGER NOT NULL, PRIMARY KEY (user_id, key));
 CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires INTEGER NOT NULL, ttl INTEGER NOT NULL DEFAULT 15552000);
@@ -125,6 +128,7 @@ def _init() -> None:
         c.execute("DELETE FROM sessions WHERE expires < ?", (now(),))
     from . import backup
     backup.start(str(DB_PATH))
+    threading.Thread(target=_reminder_loop, daemon=True, name="reminders").start()
 
 
 # ───────────── rate limiting (in memory; one machine) ─────────────
@@ -632,7 +636,7 @@ def admin_stats(req: Request, resp: Response):
             "active_sessions": one("SELECT COUNT(DISTINCT user_id) FROM sessions WHERE expires>?", now()),
             "with_items": one("SELECT COUNT(DISTINCT user_id) FROM items WHERE deleted=0"), "items": one("SELECT COUNT(*) FROM items WHERE deleted=0"),
             "photos": one("SELECT COUNT(*) FROM photos"), "photo_mb": round(one("SELECT COALESCE(SUM(size),0) FROM photos") / 1e6, 1),
-            "passkey_users": one("SELECT COUNT(DISTINCT user_id) FROM passkeys"), "meetups": one("SELECT COUNT(*) FROM meetups WHERE expires>?", now()), "reported": one("SELECT COUNT(*) FROM meetups WHERE hidden=1"), "stars": one("SELECT COUNT(*) FROM stars"),
+            "passkey_users": one("SELECT COUNT(DISTINCT user_id) FROM passkeys"), "meetups": one("SELECT COUNT(*) FROM meetups WHERE expires>?", now()), "reminders": one("SELECT COUNT(*) FROM reminders WHERE enabled=1"), "reported": one("SELECT COUNT(*) FROM meetups WHERE hidden=1"), "stars": one("SELECT COUNT(*) FROM stars"),
             "connected": {r["site"]: r["n"] for r in c.execute("SELECT site, COUNT(*) n FROM api_tokens WHERE expires>? GROUP BY site", (now(),))},
             "signups": [{"day": day(now() - i * 86400), "n": signups.get(day(now() - i * 86400), 0)} for i in range(29, -1, -1)],
             "ai": [{"day": day(now() - i * 86400), "n": ai.get(day(now() - i * 86400), 0)} for i in range(13, -1, -1)],
@@ -806,6 +810,85 @@ def admin_feedback(req: Request, resp: Response):
         raise HTTPException(403, "Not an admin")
     with db() as c:
         return {"items": [dict(r) for r in c.execute("SELECT id, created, source, message, contact FROM feedback ORDER BY id DESC LIMIT 100")]}
+
+
+# ───────────── reminders: one email, once, when a starred show is about to start (opt-in, one-click unsubscribe) ─────────────
+class RemindIn(BaseModel):
+    enabled: bool
+
+
+@app.get("/api/reminders")
+def get_reminders(req: Request, resp: Response):
+    u = current_user(req, resp)
+    with db() as c:
+        r = c.execute("SELECT enabled FROM reminders WHERE user_id=?", (u["id"],)).fetchone()
+    return {"enabled": bool(r and r["enabled"])}
+
+
+@app.put("/api/reminders")
+def put_reminders(body: RemindIn, req: Request, resp: Response):
+    same_origin(req)
+    u = current_user(req, resp)
+    with db() as c:
+        c.execute("INSERT INTO reminders(user_id,enabled,token) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET enabled=excluded.enabled", (u["id"], int(body.enabled), secrets.token_urlsafe(18)))
+    return {"enabled": body.enabled}
+
+
+def run_reminders(today: str | None = None, days: int = 7) -> int:
+    """Email each opted-in user once about starred shows starting in the next `days` days. Safe to run repeatedly."""
+    import datetime as dt
+    t0 = dt.date.fromisoformat(today) if today else dt.datetime.now(dt.timezone.utc).date()
+    t1 = t0 + dt.timedelta(days=days)
+    sent = 0
+    with db() as c:
+        users = c.execute("SELECT u.id, u.email, r.token FROM reminders r JOIN users u ON u.id=r.user_id WHERE r.enabled=1").fetchall()
+        for u in users:
+            due = []
+            for s in c.execute("SELECT key, data FROM stars WHERE user_id=?", (u["id"],)):
+                d = json.loads(s["data"])
+                if t0.isoformat() <= str(d.get("date", "")) <= t1.isoformat() and not c.execute("SELECT 1 FROM reminder_log WHERE user_id=? AND key=?", (u["id"], s["key"])).fetchone():
+                    due.append((s["key"], d))
+            if not due:
+                continue
+            lines = [f"- {d['name']}: {d['date']}{' in ' + d['place'] if d.get('place') else ''}{chr(10) + '  ' + d['url'] if d.get('url') else ''}" for _, d in sorted(due, key=lambda x: x[1]["date"])]
+            text = ("Shows you starred are coming up:\n\n" + "\n".join(lines) + "\n\nDates change, so confirm with the organizer before you go.\n\n"
+                    f"Stop these emails: {SITE_URL}/unsubscribe?u={u['id']}&t={u['token']}")
+            send_mail(u["email"], f"{len(due)} starred show{'s' if len(due) != 1 else ''} coming up", text)
+            for k, _ in due:
+                c.execute("INSERT OR IGNORE INTO reminder_log(user_id,key,sent) VALUES(?,?,?)", (u["id"], k, now()))
+            sent += 1
+    return sent
+
+
+def _reminder_loop() -> None:
+    time.sleep(120)
+    while True:
+        try:
+            if 13 <= time.gmtime().tm_hour <= 15:  # mornings in the US
+                run_reminders()
+        except Exception as e:
+            log.error("reminders failed: %s", type(e).__name__)
+        time.sleep(3600)
+
+
+@app.get("/unsubscribe", response_class=HTMLResponse)
+def unsub_page(u: int = 0, t: str = ""):
+    safe = "".join(ch for ch in t if ch.isalnum() or ch in "-_")[:40]
+    return HTMLResponse(f"""<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><meta name=robots content=noindex><title>Unsubscribe</title>
+<style>html{{background:#0b0f17}}</style><body style="font-family:system-ui;color:#f4f4f5;display:grid;place-items:center;min-height:100vh;margin:0"><form method=post action="/api/unsubscribe" style="text-align:center;max-width:340px;padding:20px">
+<h1 style="margin:0 0 8px">Stop reminders?</h1><p style="color:#a1a1aa">We'll stop emailing you about starred shows.</p><input type=hidden name=u value="{int(u)}"><input type=hidden name=t value="{safe}">
+<button style="background:#fbbf24;color:#1a1005;border:0;border-radius:10px;padding:12px 22px;font-weight:700;font-size:16px;cursor:pointer">Unsubscribe</button></form>""", headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/unsubscribe", response_class=HTMLResponse)
+async def unsub(req: Request):
+    form = await req.form()
+    with db() as c:
+        row = c.execute("SELECT token FROM reminders WHERE user_id=?", (int(form.get("u", 0) or 0),)).fetchone()
+        ok = bool(row) and secrets.compare_digest(row["token"], str(form.get("t", "")))
+        if ok:
+            c.execute("UPDATE reminders SET enabled=0 WHERE user_id=?", (int(form["u"]),))
+    return HTMLResponse("<!doctype html><meta charset=utf-8><style>html{background:#0b0f17}</style><body style='font-family:system-ui;color:#f4f4f5;padding:40px'>" + ("Done. You won't get more reminders." if ok else "That link isn't valid.") + " <a style='color:#fbbf24' href='/'>Back</a>", status_code=200 if ok else 400)
 
 
 # ───────────── sync ─────────────

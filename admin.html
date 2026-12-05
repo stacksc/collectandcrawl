@@ -17,7 +17,7 @@ fetch("/api/admin/stats",{credentials:"same-origin"}).then(function(r){ if(r.sta
   function tile(v,l){return '<div class="t"><b>'+v+'</b><small>'+l+'</small></div>'}
   function bars(a){var mx=Math.max.apply(null,a.map(function(x){return x.n}).concat([1]));return '<div class="bars">'+a.map(function(x){return '<i class="'+(x.n?'':'z')+'" style="height:'+Math.round(x.n/mx*100)+'%" title="'+x.day+': '+x.n+'"></i>'}).join("")+'</div><div class="ax"><span>'+a[0].day+'</span><span>'+a[a.length-1].day+'</span></div>'}
   var conn=Object.keys(d.connected).map(function(k){return '<div class="row"><span>'+k+'</span><b>'+d.connected[k]+'</b></div>'}).join("")||'<div class="row"><span>None yet</span></div>';
-  o.innerHTML='<div class="tiles">'+tile(d.users,"accounts")+tile(d.new_7d,"new this week")+tile(d.active_sessions,"signed in now")+tile(d.with_items,"with items")+tile(d.items,"items synced")+tile(d.photos+" ("+d.photo_mb+" MB)","photos")+tile(d.passkey_users,"use a passkey")+tile(d.stars,"starred shows")+tile(d.meetups,"active meetups")+tile(d.reported,"hidden by reports")+'</div>'
+  o.innerHTML='<div class="tiles">'+tile(d.users,"accounts")+tile(d.new_7d,"new this week")+tile(d.active_sessions,"signed in now")+tile(d.with_items,"with items")+tile(d.items,"items synced")+tile(d.photos+" ("+d.photo_mb+" MB)","photos")+tile(d.passkey_users,"use a passkey")+tile(d.stars,"starred shows")+tile(d.meetups,"active meetups")+tile(d.reminders,"reminders on")+tile(d.reported,"hidden by reports")+'</div>'
   +'<div class="card"><h2>Sign-ups, last 30 days</h2>'+bars(d.signups)+'</div>'
   +'<div class="card"><h2>Finders linked to accounts</h2>'+conn+'</div>'
   +'<div class="card"><h2>Photo identifications, last 14 days</h2>'+bars(d.ai)+'</div>'

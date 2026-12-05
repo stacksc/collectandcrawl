@@ -782,6 +782,10 @@
     sv.onclick = function () { api("/api/prefs", "PUT", { zip: z.value || null, radius: r.value ? parseInt(r.value, 10) : null }).then(function () { msg.textContent = "Saved. Connected finders will use these."; }).catch(function () { msg.textContent = "Enter a 5-digit ZIP and a radius from 1 to 1000."; }); };
     [z, r, sv].forEach(function (x) { a.appendChild(x); }); a.appendChild(msg);
     api("/api/prefs", "GET").then(function (p) { if (p.zip) z.value = p.zip; if (p.radius) r.value = p.radius; }).catch(function () {});
+    var rl = el("label", "rm"), rc = el("input"); rc.type = "checkbox"; rl.appendChild(rc); rl.appendChild(document.createTextNode("Email me when a starred show is within a week")); rl.style.flexBasis = "100%";
+    api("/api/reminders", "GET").then(function (r) { rc.checked = r.enabled; }).catch(function () {});
+    rc.onchange = function () { api("/api/reminders", "PUT", { enabled: rc.checked }).then(function () { msg.textContent = rc.checked ? "Reminders on. One email per starred show, with a one-click unsubscribe." : "Reminders off."; }).catch(function () { rc.checked = !rc.checked; }); };
+    a.appendChild(rl);
     var box = el("div", "stars"); a.appendChild(box);
     if (PK) {
       var pkl = el("div", "stars"); a.appendChild(pkl);
