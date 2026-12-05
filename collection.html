@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>My collection | Collect &amp; Crawl</title>
+<meta name="description" content="Keep track of what you collect and what you want. Stored only in your browser: no accounts, nothing uploaded." />
+<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+<style>
+  :root { --bg:#0b0f17; --amber:#fbbf24; --muted:#a1a1aa; --line:#3f3f46; --card:#111827; }
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100vh; background:radial-gradient(ellipse 70% 40% at 50% 0%,#3b2a0c,var(--bg) 70%); color:#f4f4f5;
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Helvetica,Arial,sans-serif; }
+  a { color:var(--amber); }
+  .wrap { max-width:980px; margin:0 auto; padding:28px 18px 60px; }
+  .top { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
+  .top a.home { text-decoration:none; font-weight:700; color:#f4f4f5; }
+  .top a.home span { color:var(--amber); }
+  h1 { margin:22px 0 4px; font-size:clamp(28px,5vw,40px); letter-spacing:-1px; }
+  .sub { color:var(--muted); margin:0 0 20px; max-width:640px; line-height:1.5; }
+  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin:0 0 18px; }
+  .stat { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px 14px; }
+  .stat b { display:block; font-size:22px; color:var(--amber); }
+  .stat small { color:var(--muted); font-size:12px; }
+  form, .toolbar { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:16px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:10px; }
+  label { display:block; font-size:12px; color:var(--muted); margin-bottom:4px; }
+  input, select, textarea { width:100%; background:#0b0f17; color:#f4f4f5; border:1px solid var(--line); border-radius:8px; padding:9px 10px; font:inherit; }
+  input:focus, select:focus, textarea:focus { outline:2px solid var(--amber); outline-offset:1px; }
+  textarea { min-height:60px; resize:vertical; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:end; }
+  .row > * { flex:1 1 150px; }
+  button, .btn { background:var(--amber); color:#1a1005; border:0; border-radius:8px; padding:10px 14px; font-weight:700; cursor:pointer; font:inherit; font-weight:700; }
+  button.ghost, .btn.ghost { background:transparent; color:#f4f4f5; border:1px solid var(--line); }
+  button.danger { background:transparent; color:#fca5a5; border:1px solid #7f1d1d; padding:6px 10px; }
+  .toolbar { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  .toolbar input[type=search] { flex:1 1 200px; }
+  .toolbar select { width:auto; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { text-align:left; padding:9px 8px; border-bottom:1px solid #27272a; vertical-align:top; }
+  th { color:var(--muted); font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:.04em; }
+  td.num { text-align:right; font-variant-numeric:tabular-nums; }
+  .pill { display:inline-block; font-size:11px; padding:2px 8px; border-radius:999px; background:#27272a; color:#e4e4e7; white-space:nowrap; }
+  .pill.want { background:#312e81; color:#c7d2fe; }
+  .pill.own { background:#14532d; color:#bbf7d0; }
+  .empty { text-align:center; color:var(--muted); padding:30px 10px; }
+  .note { color:var(--muted); font-size:12.5px; line-height:1.5; margin-top:18px; }
+  .wide { overflow-x:auto; }
+  @media (max-width:640px) { th.hide, td.hide { display:none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top"><a class="home" href="/">Collect <span>&amp;</span> Crawl</a><a href="/">← Back to the finders</a></div>
+  <h1>My collection</h1>
+  <p class="sub">Keep track of what you own and what you're hunting for, across every hobby. It lives only in this browser: no account, nothing uploaded. Export a backup now and then.</p>
+
+  <div class="stats" id="stats"></div>
+
+  <form id="f" autocomplete="off">
+    <div class="grid">
+      <div><label for="hobby">Hobby</label><select id="hobby"></select></div>
+      <div><label for="name">Item</label><input id="name" required maxlength="120" placeholder="e.g. Kind of Blue, 1959 Lincoln cent" /></div>
+      <div><label for="detail">Details</label><input id="detail" maxlength="120" placeholder="artist, set, year, maker…" /></div>
+      <div><label for="cond">Condition / grade</label><input id="cond" maxlength="40" placeholder="VG+, PSA 9, MS-65…" /></div>
+      <div><label for="qty">Qty</label><input id="qty" type="number" min="1" value="1" /></div>
+      <div><label for="paid">Paid ($)</label><input id="paid" type="number" min="0" step="0.01" /></div>
+      <div><label for="value">Est. value ($)</label><input id="value" type="number" min="0" step="0.01" /></div>
+      <div><label for="status">Status</label><select id="status"><option value="own">Own it</option><option value="want">Want it</option></select></div>
+    </div>
+    <div style="margin-top:10px"><label for="notes">Notes</label><textarea id="notes" maxlength="400" placeholder="where you bought it, what to look for…"></textarea></div>
+    <div class="row" style="margin-top:10px"><button type="submit" id="save">Add to collection</button><button type="button" class="ghost" id="cancel" hidden>Cancel edit</button></div>
+  </form>
+
+  <div class="toolbar">
+    <input type="search" id="q" placeholder="Search your collection" aria-label="Search" />
+    <select id="fh" aria-label="Filter by hobby"></select>
+    <select id="fs" aria-label="Filter by status"><option value="">Owned &amp; wanted</option><option value="own">Owned</option><option value="want">Wanted</option></select>
+    <button class="ghost" id="exp">Export JSON</button>
+    <button class="ghost" id="csv">Export CSV</button>
+    <button class="ghost" id="imp">Import</button>
+    <input type="file" id="file" accept="application/json,.json" hidden />
+  </div>
+
+  <div class="wide"><table>
+    <thead><tr><th>Item</th><th class="hide">Hobby</th><th class="hide">Condition</th><th class="num">Qty</th><th class="num hide">Paid</th><th class="num">Value</th><th>Status</th><th></th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table></div>
+  <div class="empty" id="empty" hidden>Nothing here yet. Add your first item above.</div>
+
+  <p class="note">Privacy: this page stores your items in your browser's local storage on this device. It does not send them anywhere, and clearing your browser data will erase them, so use Export for a backup. To move to another device, export here and import there.</p>
+</div>
+<script>
+(function () {
+  var HOBBIES = { cards: "Cards", records: "Records", coins: "Coins & currency", knives: "Knives", minerals: "Minerals & fossils", hauntings: "Hauntings & oddities", other: "Other" };
+  var KEY = "collectandcrawl.collection.v1";
+  var items = [];
+  try { items = JSON.parse(localStorage.getItem(KEY) || "[]"); } catch (e) { items = []; }
+  if (!Array.isArray(items)) items = [];
+  var editing = null;
+  var $ = function (id) { return document.getElementById(id); };
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(items)); } catch (e) { alert("Couldn't save to this browser (storage may be full or blocked)."); } }
+  function money(n) { return n == null || isNaN(n) ? "–" : "$" + Number(n).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 }); }
+  function num(v) { var n = parseFloat(v); return isNaN(n) || n < 0 ? null : n; }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+
+  ["hobby", "fh"].forEach(function (id) {
+    var s = $(id);
+    if (id === "fh") s.appendChild(new Option("All hobbies", ""));
+    Object.keys(HOBBIES).forEach(function (k) { s.appendChild(new Option(HOBBIES[k], k)); });
+  });
+
+  function filtered() {
+    var q = $("q").value.trim().toLowerCase(), h = $("fh").value, s = $("fs").value;
+    return items.filter(function (i) {
+      if (h && i.hobby !== h) return false;
+      if (s && i.status !== s) return false;
+      if (q && (i.name + " " + i.detail + " " + i.cond + " " + i.notes).toLowerCase().indexOf(q) < 0) return false;
+      return true;
+    });
+  }
+
+  function renderStats() {
+    var own = items.filter(function (i) { return i.status === "own"; });
+    var paid = 0, val = 0, count = 0;
+    own.forEach(function (i) { var q = i.qty || 1; count += q; if (i.paid != null) paid += i.paid * q; if (i.value != null) val += i.value * q; });
+    var want = items.filter(function (i) { return i.status === "want"; }).length;
+    var stats = $("stats"); stats.textContent = "";
+    [[count, "items owned"], [want, "on your want list"], [money(paid), "paid (where entered)"], [money(val), "estimated value"]].forEach(function (p) {
+      var d = el("div", "stat"); d.appendChild(el("b", null, String(p[0]))); d.appendChild(el("small", null, p[1])); stats.appendChild(d);
+    });
+  }
+
+  function render() {
+    renderStats();
+    var list = filtered(), body = $("rows"); body.textContent = "";
+    $("empty").hidden = list.length > 0;
+    $("empty").textContent = items.length ? "No items match your filters." : "Nothing here yet. Add your first item above.";
+    list.sort(function (a, b) { return a.name.localeCompare(b.name); }).forEach(function (i) {
+      var tr = document.createElement("tr");
+      var t = el("td"); t.appendChild(el("div", null, i.name)); t.firstChild.style.fontWeight = "600";
+      if (i.detail) t.appendChild(el("div", "sub", i.detail)), t.lastChild.style.cssText = "margin:2px 0 0;font-size:12.5px;color:#a1a1aa";
+      if (i.notes) t.appendChild(el("div", "sub", i.notes)), t.lastChild.style.cssText = "margin:2px 0 0;font-size:12px;color:#71717a";
+      tr.appendChild(t);
+      tr.appendChild(el("td", "hide", HOBBIES[i.hobby] || "Other"));
+      tr.appendChild(el("td", "hide", i.cond || "–"));
+      tr.appendChild(el("td", "num", String(i.qty || 1)));
+      tr.appendChild(el("td", "num hide", money(i.paid)));
+      tr.appendChild(el("td", "num", money(i.value)));
+      var st = el("td"); st.appendChild(el("span", "pill " + (i.status === "want" ? "want" : "own"), i.status === "want" ? "Want" : "Own")); tr.appendChild(st);
+      var act = el("td"); act.style.whiteSpace = "nowrap";
+      var eb = el("button", "ghost", "Edit"); eb.style.padding = "6px 10px"; eb.onclick = function () { edit(i.id); };
+      var db = el("button", "danger", "Delete"); db.style.marginLeft = "6px"; db.onclick = function () { if (confirm("Delete \"" + i.name + "\"?")) { items = items.filter(function (x) { return x.id !== i.id; }); save(); render(); } };
+      act.appendChild(eb); act.appendChild(db); tr.appendChild(act);
+      body.appendChild(tr);
+    });
+  }
+
+  function edit(id) {
+    var i = items.filter(function (x) { return x.id === id; })[0]; if (!i) return;
+    editing = id;
+    $("hobby").value = i.hobby; $("name").value = i.name; $("detail").value = i.detail || ""; $("cond").value = i.cond || "";
+    $("qty").value = i.qty || 1; $("paid").value = i.paid == null ? "" : i.paid; $("value").value = i.value == null ? "" : i.value;
+    $("status").value = i.status; $("notes").value = i.notes || "";
+    $("save").textContent = "Save changes"; $("cancel").hidden = false; $("name").focus(); window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+  function resetForm() { editing = null; $("f").reset(); $("qty").value = 1; $("save").textContent = "Add to collection"; $("cancel").hidden = true; }
+  $("cancel").onclick = resetForm;
+
+  $("f").onsubmit = function (e) {
+    e.preventDefault();
+    var rec = { hobby: $("hobby").value, name: $("name").value.trim(), detail: $("detail").value.trim(), cond: $("cond").value.trim(),
+      qty: Math.max(1, parseInt($("qty").value, 10) || 1), paid: num($("paid").value), value: num($("value").value), status: $("status").value, notes: $("notes").value.trim() };
+    if (!rec.name) return;
+    if (editing) { items = items.map(function (x) { return x.id === editing ? Object.assign({}, x, rec) : x; }); }
+    else { rec.id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6); rec.added = new Date().toISOString().slice(0, 10); items.push(rec); }
+    save(); resetForm(); render();
+  };
+  ["q", "fh", "fs"].forEach(function (id) { $(id).addEventListener("input", render); });
+
+  function download(name, text, type) {
+    var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: type })); a.download = name; document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  }
+  var stamp = function () { return new Date().toISOString().slice(0, 10); };
+  $("exp").onclick = function () { download("my-collection-" + stamp() + ".json", JSON.stringify({ app: "collectandcrawl", version: 1, items: items }, null, 2), "application/json"); };
+  $("csv").onclick = function () {
+    var cols = ["hobby", "name", "detail", "cond", "qty", "paid", "value", "status", "notes", "added"];
+    var esc = function (v) { v = v == null ? "" : String(v); if (/^[=+\-@]/.test(v)) v = "'" + v; return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+    download("my-collection-" + stamp() + ".csv", [cols.join(",")].concat(items.map(function (i) { return cols.map(function (c) { return esc(i[c]); }).join(","); })).join("\n"), "text/csv");
+  };
+  $("imp").onclick = function () { $("file").click(); };
+  $("file").onchange = function () {
+    var f = this.files[0]; if (!f) return;
+    var r = new FileReader();
+    r.onload = function () {
+      try {
+        var d = JSON.parse(r.result), arr = Array.isArray(d) ? d : d.items;
+        if (!Array.isArray(arr)) throw new Error("no items");
+        var have = {}; items.forEach(function (i) { have[i.id] = 1; }); var added = 0;
+        arr.forEach(function (i) {
+          if (!i || typeof i.name !== "string" || !i.name.trim()) return;
+          var id = i.id && !have[i.id] ? String(i.id) : Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+          items.push({ id: id, hobby: HOBBIES[i.hobby] ? i.hobby : "other", name: i.name.slice(0, 120), detail: String(i.detail || "").slice(0, 120), cond: String(i.cond || "").slice(0, 40),
+            qty: Math.max(1, parseInt(i.qty, 10) || 1), paid: num(i.paid), value: num(i.value), status: i.status === "want" ? "want" : "own", notes: String(i.notes || "").slice(0, 400), added: String(i.added || stamp()).slice(0, 10) });
+          added++;
+        });
+        save(); render(); alert("Imported " + added + " item" + (added === 1 ? "" : "s") + ".");
+      } catch (e) { alert("That file doesn't look like a Collect & Crawl export."); }
+    };
+    r.readAsText(f); this.value = "";
+  };
+  render();
+})();
+</script>
+</body>
+</html>

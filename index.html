@@ -42,6 +42,8 @@
   .tag { float:right; font-size:11px; letter-spacing:.08em; font-weight:700; padding:3px 8px; border-radius:999px; background:var(--amber); color:#0b0f17; }
   .tag.soon { background:#27272a; color:var(--muted); }
   @media (max-width:640px) { .web { display:none; } .list { display:flex; } }
+  .mycol { display:inline-block; padding:9px 16px; border:1px solid var(--amber); border-radius:999px; color:var(--amber); text-decoration:none; font-weight:700; font-size:15px; }
+  .mycol:hover, .mycol:focus-visible { background:var(--amber); color:#1a1005; }
   footer { margin-top:auto; padding:36px 20px; color:#71717a; font-size:13px; text-align:center; max-width:560px; line-height:1.5; }
   @media (prefers-reduced-motion:reduce) { .flow,.hub-glow { animation:none; } .flow { display:none; } }
 </style>
@@ -50,6 +52,7 @@
 <header>
   <h1>Collect <span>&amp;</span> Crawl</h1>
   <p>Free finders for in-person hobbies and places. Pick a branch and see what's near you.</p>
+  <p style="margin-top:14px"><a class="mycol" href="/collection.html">My collection →</a></p>
 </header>
 
 <main class="web" aria-label="Finders">

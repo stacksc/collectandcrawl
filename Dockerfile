@@ -1,2 +1,2 @@
 FROM nginx:alpine
-COPY index.html favicon.svg /usr/share/nginx/html/
+COPY index.html collection.html favicon.svg /usr/share/nginx/html/
