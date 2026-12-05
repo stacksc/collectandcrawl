@@ -22,7 +22,7 @@ from pathlib import Path
 
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi import FastAPI, HTTPException, Request, Response
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
 from . import storage
@@ -1024,6 +1024,18 @@ def admin_freshness_run(req: Request, resp: Response):
         return {"started": False, "running": True}
     threading.Thread(target=run_freshness, daemon=True, name="freshness-now").start()
     return {"started": True}
+
+
+@app.get("/robots.txt", include_in_schema=False)
+def robots():
+    return PlainTextResponse(f"User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /admin\nDisallow: /connect\nDisallow: /auth/\nSitemap: {SITE_URL}/sitemap.xml\n")
+
+
+@app.get("/sitemap.xml", include_in_schema=False)
+def sitemap():
+    pages = ["", "about", "how-it-works", "feedback"]
+    urls = [f"<url><loc>{SITE_URL}/{p}</loc></url>" for p in pages]
+    return Response('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + "\n".join(urls) + "\n</urlset>\n", media_type="application/xml")
 
 
 @app.get("/{path:path}", include_in_schema=False)
