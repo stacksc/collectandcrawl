@@ -152,6 +152,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
   .where{margin-top:16px;background:#111827;border:1px solid #27272a;border-radius:14px;padding:16px} .where .hint{color:#bcbcc6;font-size:13px;margin:0} .where h2{margin:0 0 4px;font-size:17px} .where .w{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid #1f2430} .where .w small{display:block;color:#bcbcc6;font-size:12.5px} .where .mt{text-align:right;max-width:45%} .where .mt b{color:#fbbf24;font-size:13.5px}
   .modal .pl input[type=checkbox], .pl input[type=checkbox]{width:18px;height:18px;min-width:18px;flex:none;padding:0;margin:0;accent-color:#fbbf24} .pr > span{min-width:0;flex:1}
   .sg.inline{position:static;margin-top:6px;max-height:190px;box-shadow:none} .modal{overflow-y:auto}
+  .tnav{display:flex;gap:6px} .tnav a{color:#e4e4e7;text-decoration:none;font-size:14px;font-weight:600;padding:7px 12px;border-radius:99px;border:1px solid #4d5160} .tnav a:hover{border-color:#fbbf24;color:#fbbf24}
   .sgw{position:relative} .sg{position:absolute;z-index:60;left:0;right:0;top:calc(100% + 6px);margin:0;padding:5px;list-style:none;max-height:280px;overflow:auto;background:#141a26;border:1px solid #3f3f46;border-radius:10px;box-shadow:0 14px 34px rgb(0 0 0 / .55);scrollbar-width:thin}
   .sg li{padding:8px 10px;border-radius:7px;cursor:pointer;display:grid;gap:2px} .sg li .m{font-weight:600;color:#f4f4f5} .sg li small{color:#a1a1aa;font-size:12px} .sg li:hover,.sg li.act{background:#262d3d}
   .cal{position:absolute;z-index:70;left:0;top:calc(100% + 6px);width:292px;max-width:92vw;background:#141a26;border:1px solid #3f3f46;border-radius:12px;padding:10px;box-shadow:0 14px 34px rgb(0 0 0 / .55)} .cal .ch{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px} .cal .ch b{font-size:14px}
@@ -169,7 +170,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
 </head>
 <body>
 <div class="wrap" role="main">
-  <div class="top"><a class="home" href="/">Collect <span>&amp;</span> Crawl</a><span><a href="/trip">Plan a trip</a> &nbsp;·&nbsp; <a href="/">← Back to the crawlers</a></span></div>
+  <div class="top"><a class="home" href="/">Collect <span>&amp;</span> Crawl</a><nav class="tnav" aria-label="Site"><a href="/">All crawlers</a><a href="/trip">Plan a trip</a></nav></div>
   <h1>My collection</h1>
   <p class="sub">What you own and what you're hunting, across every hobby. It stays on this device unless you sign in to sync it across your devices.</p>
 
