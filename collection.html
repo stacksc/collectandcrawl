@@ -1063,7 +1063,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
     };
     f2.appendChild(all); f2.appendChild(unit); bar.appendChild(f2); bar.appendChild(go);
     var selAll = el("button", "ghost sm", "Tick all"); selAll.type = "button"; selAll.onclick = function () { own.forEach(function (i) { calcSel[i.id] = true; }); renderCalc(); };
-    var selNone = el("button", "ghost sm", "Clear"); selNone.type = "button"; selNone.onclick = function () { calcSel = {}; renderCalc(); };
+    var selNone = el("button", "ghost sm", "Clear"); selNone.type = "button"; selNone.onclick = function () { calcSel = {}; calcPrice = {}; renderCalc(); };
     bar.appendChild(selAll); bar.appendChild(selNone); root.appendChild(bar);
     var wrap = el("div", "calcwrap"), tb = el("table", "calc"), hd = el("tr");
     ["", "Item", "Qty", "Paid ea.", "Est. ea.", "Sell ea.", "Net gain/loss", "Margin", "Break-even ea.", "Signal"].forEach(function (h, n) { var th = el("th", n > 1 ? "num" : null, h); th.scope = "col"; hd.appendChild(th); });
