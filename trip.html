@@ -23,16 +23,22 @@
   .cal .cg{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;text-align:center} .cal .dw{font-size:11px;color:#9ca3af;padding:3px 0} .cal .cg button{background:transparent;color:#e4e4e7;border:0;padding:7px 0;border-radius:8px;font-size:13px} .cal .cg button:hover{background:#262d3d} .cal .cg button.sel{background:#fbbf24;color:#1a1005;font-weight:700} .cal .cg button.td{box-shadow:inset 0 0 0 1px #fbbf24}
   .wk{margin:22px 0 8px;font-size:14px;color:#fbbf24;font-weight:700;letter-spacing:.02em} .row{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid #1f2430} .row b{font-size:15.5px} .row small{display:block;color:#bcbcc6;font-size:13px;margin-top:2px} .row a{color:#f4f4f5;text-decoration:none} .row a:hover b{text-decoration:underline}
   #map{height:340px;border-radius:14px;border:1px solid #4d5160;margin:6px 0 14px;background:#0a0e16} .leaflet-container{font:inherit} .leaflet-popup-content-wrapper,.leaflet-popup-tip{background:#141a26;color:#f4f4f5} .leaflet-popup-content a{color:#fbbf24} .leaflet-popup-content small{color:#bcbcc6} .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:7px;vertical-align:0}
+  .row{cursor:pointer} .row:hover b{text-decoration:underline} .row:focus-visible{outline:2px solid #fbbf24;outline-offset:2px;border-radius:8px}
+  .sheetbg{position:fixed;inset:0;z-index:200;background:rgb(5 8 14 / .7);backdrop-filter:blur(3px);display:flex;align-items:flex-end;justify-content:center} @media(min-width:640px){.sheetbg{align-items:center}}
+  .sheet{background:#141a26;border:1px solid #4d5160;border-radius:16px 16px 0 0;padding:20px;width:100%;max-width:480px;max-height:92vh;overflow:auto;box-shadow:0 20px 50px rgb(0 0 0 / .6)} @media(min-width:640px){.sheet{border-radius:16px}}
+  .sheet h2{margin:0 0 4px;font-size:20px;letter-spacing:-.3px} .sheet .meta{color:#d4d4dc;font-size:14.5px;line-height:1.6;margin:8px 0 14px} .sheet .meta small{display:block;color:#bcbcc6}
+  .sheet .acts{display:grid;gap:8px} .sheet .acts button,.sheet .acts a{display:block;text-align:center;text-decoration:none;background:#0a0e16;color:#f4f4f5;border:1px solid #6b7080;border-radius:10px;padding:12px 14px;font-weight:600;font-size:15px} .sheet .acts .pri{background:#fbbf24;color:#1a1005;border-color:#fbbf24} .sheet .acts button:disabled{opacity:.6}
+  .sheet .x{float:right;background:transparent;border:1px solid #6b7080;color:#f4f4f5;border-radius:8px;padding:4px 10px;margin:-4px -4px 0 8px} .sheet .msg{min-height:20px;margin-top:10px;font-size:13.5px;color:#86efac}
   .tag{display:inline-block;border:1px solid #4d5160;border-radius:99px;padding:1px 9px;font-size:11.5px;color:#d4d4dc;margin-left:6px;vertical-align:1px} .tag.u{border-color:#92400e;color:#fcd34d;background:#3b2a0c} .note{color:#bcbcc6;font-size:13px;margin-top:14px} .none{color:#bcbcc6;padding:18px 0}
 </style>
 <body><div class="wrap" role="main"><a href="/">← Collect &amp; Crawl</a>
-<h1>Plan a trip</h1><p class="sub">Every show near a ZIP and a date range, across all the crawlers, on one page. Handy for a weekend away or a route between shows.</p>
+<h1>Plan a trip</h1><p class="sub">Every show near you, across all the crawlers. Enter your ZIP and the results update as you change anything. Tap a show for details.</p>
 <form class="card" id="f" autocomplete="off">
- <div class="grid"><div><label for="z">Starting ZIP</label><input id="z" inputmode="numeric" maxlength="5" placeholder="60142" required></div>
+ <div class="grid"><div><label for="z">Your ZIP</label><input id="z" inputmode="numeric" maxlength="5" placeholder="60142" required></div>
   <div><label id="rl">Within</label><div class="chips" id="rad" role="group" aria-labelledby="rl"></div></div></div>
  <label id="pl">When</label><div class="chips" id="pre" role="group" aria-labelledby="pl"></div>
  <div class="grid" id="cust" hidden style="margin-top:12px"><div><label for="d0">From</label><input id="d0" placeholder="Pick a date"></div><div><label for="d1">To</label><input id="d1" placeholder="Pick a date"></div></div>
- <button class="go" id="b">Find shows</button><div id="err" role="alert"></div></form>
+ <div id="err" role="alert"></div><button class="go" id="b" hidden>Find shows</button></form>
 <div id="mapwrap" hidden><div id="map" role="region" aria-label="Map of the shows listed below"></div></div>
 <div id="out" aria-live="polite"></div>
 <p class="note">Map tiles © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors. Dates marked “unconfirmed” come from listings we haven't been able to check with the organizer. Always confirm before you drive.</p></div>
@@ -49,14 +55,14 @@ function datePick(input){var wrap=el("div","sgw");input.parentNode.insertBefore(
   pv.onclick=function(){cur=new Date(cur.getFullYear(),cur.getMonth()-1,1);draw()};nx.onclick=function(){cur=new Date(cur.getFullYear(),cur.getMonth()+1,1);draw()};hd.appendChild(pv);hd.appendChild(el("b",null,MON[cur.getMonth()]+" "+cur.getFullYear()));hd.appendChild(nx);pop.appendChild(hd);
   var g=el("div","cg");["S","M","T","W","T","F","S"].forEach(function(d){g.appendChild(el("span","dw",d))});var first=new Date(cur.getFullYear(),cur.getMonth(),1),n=new Date(cur.getFullYear(),cur.getMonth()+1,0).getDate(),t=iso(new Date());
   for(var i=0;i<first.getDay();i++)g.appendChild(el("span"));
-  for(var d=1;d<=n;d++)(function(d){var dt=new Date(cur.getFullYear(),cur.getMonth(),d),b=el("button",iso(dt)===input.dataset.iso?"sel":iso(dt)===t?"td":"",String(d));b.type="button";b.onclick=function(){set(iso(dt));pop.hidden=true};g.appendChild(b)})(d);pop.appendChild(g)}
+  for(var d=1;d<=n;d++)(function(d){var dt=new Date(cur.getFullYear(),cur.getMonth(),d),b=el("button",iso(dt)===input.dataset.iso?"sel":iso(dt)===t?"td":"",String(d));b.type="button";b.onclick=function(){set(iso(dt));pop.hidden=true;input.dispatchEvent(new Event("change"))};g.appendChild(b)})(d);pop.appendChild(g)}
  function open(){draw();pop.hidden=false} input.addEventListener("click",open);input.addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "||e.key==="ArrowDown"){e.preventDefault();open()}else if(e.key==="Escape")pop.hidden=true});
  document.addEventListener("click",function(e){if(!wrap.contains(e.target))pop.hidden=true});return{set:set}}
-var radius=100,preset="30",dp0=datePick(document.getElementById("d0")),dp1=datePick(document.getElementById("d1")),filt={},data=null;
+var radius=parseInt(localStorage.getItem("cc.trip.r")||"100",10),preset=localStorage.getItem("cc.trip.p")||"30",dp0=datePick(document.getElementById("d0")),dp1=datePick(document.getElementById("d1")),filt={},data=null;
 function chips(box,opts,get,set){box.textContent="";opts.forEach(function(o){var b=el("button","chip",o[1]);b.type="button";b.setAttribute("aria-pressed",String(get()===o[0]));b.onclick=function(){set(o[0]);chips(box,opts,get,set)};box.appendChild(b)})}
-function drawChips(){chips(document.getElementById("rad"),[[50,"50 mi"],[100,"100 mi"],[250,"250 mi"],[500,"500 mi"]],function(){return radius},function(v){radius=v});
- chips(document.getElementById("pre"),[["we","This weekend"],["14","Next 2 weeks"],["30","Next 30 days"],["90","Next 90 days"],["c","Pick dates"]],function(){return preset},function(v){preset=v;document.getElementById("cust").hidden=v!=="c";drawChips()})}
-drawChips();
+function drawChips(){chips(document.getElementById("rad"),[[50,"50 mi"],[100,"100 mi"],[250,"250 mi"],[500,"500 mi"]],function(){return radius},function(v){radius=v;try{localStorage.setItem("cc.trip.r",v)}catch(e){}soon()});
+ chips(document.getElementById("pre"),[["we","This weekend"],["14","Next 2 weeks"],["30","Next 30 days"],["90","Next 90 days"],["c","Pick dates"]],function(){return preset},function(v){preset=v;try{localStorage.setItem("cc.trip.p",v)}catch(e){}document.getElementById("cust").hidden=v!=="c";drawChips();if(v!=="c")soon()})}
+document.getElementById("cust").hidden=preset!=="c";drawChips();
 function range(){var t=new Date(),a=new Date(t.getFullYear(),t.getMonth(),t.getDate()),b;
  if(preset==="we"){var w=a.getDay();if(w===6||w===0){b=new Date(a);b.setDate(a.getDate()+(w===6?1:0))}else{a.setDate(a.getDate()+(5-w));b=new Date(a);b.setDate(a.getDate()+2)}}
  else if(preset==="c"){var x=document.getElementById("d0").dataset.iso,y=document.getElementById("d1").dataset.iso;if(!x||!y)return null;return[x,y]}
@@ -67,8 +73,36 @@ function drawMap(list){var w=document.getElementById("mapwrap"),pts=list.filter(
  if(layer)layer.remove();layer=L.layerGroup().addTo(map);var b=[];
  if(data.center&&data.center.lat!=null){L.circle([data.center.lat,data.center.lon],{radius:data.radius*1609.34,color:"#6b7080",weight:1,fillOpacity:.03,interactive:false}).addTo(layer);L.circleMarker([data.center.lat,data.center.lon],{radius:5,color:"#fff",weight:2,fillColor:"#0b0f17",fillOpacity:1}).addTo(layer).bindTooltip("Your ZIP")}
  pts.forEach(function(x){var m=L.circleMarker([x.lat,x.lon],{radius:8,color:"#0b0f17",weight:2,fillColor:COL[x.site]||"#fbbf24",fillOpacity:.95}).addTo(layer);var c=el("div");var a=el("a");a.href="https://"+x.site+"/show/"+encodeURIComponent(x.id);a.target="_blank";a.rel="noopener noreferrer";a.appendChild(el("b",null,x.name));c.appendChild(a);
-  var s=fromIso(x.start_date);c.appendChild(el("br"));c.appendChild(el("small",null,nice(s)+(x.end_date&&x.end_date!==x.start_date?" – "+nice(fromIso(x.end_date)):"")+" · "+(x.city||"")+(x.state?", "+x.state:"")+" · "+(NAME[x.site]||"")+(x.unconfirmed?" · unconfirmed":"")));m.bindPopup(c);b.push([x.lat,x.lon])});
+  var s=fromIso(x.start_date);c.appendChild(el("br"));c.appendChild(el("small",null,nice(s)+(x.end_date&&x.end_date!==x.start_date?" – "+nice(fromIso(x.end_date)):"")+" · "+(x.city||"")+(x.state?", "+x.state:"")+" · "+(NAME[x.site]||"")+(x.unconfirmed?" · unconfirmed":"")));m.on("click",function(){openSheet(x)});m.bindTooltip(x.name);b.push([x.lat,x.lon])});
  map.invalidateSize();if(b.length===1)map.setView(b[0],9);else map.fitBounds(b,{padding:[30,30],maxZoom:10})}
+var starred={},signedIn=false,last=null;
+function skey(x){return (x.site+":"+x.id).replace(/[^A-Za-z0-9._:-]/g,"-").slice(0,80)}
+fetch("/api/stars",{credentials:"same-origin"}).then(function(r){if(!r.ok)return null;signedIn=true;return r.json()}).then(function(d){if(d)d.stars.forEach(function(s){starred[s.key]=1})}).catch(function(){});
+function icsEsc(t){return String(t||"").replace(/\\/g,"\\\\").replace(/[,;]/g,function(c){return "\\"+c}).replace(/\n/g,"\\n")}
+function nextDay(v){var d=fromIso(v);d.setDate(d.getDate()+1);return iso(d).replace(/-/g,"")}
+function downloadIcs(x){var where=[x.venue,x.city,x.state].filter(Boolean).join(", "),end=x.end_date||x.start_date;
+ var lines=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Collect and Crawl//EN","BEGIN:VEVENT","UID:"+x.id+"@"+x.site,"DTSTAMP:"+new Date().toISOString().replace(/[-:]|\.\d{3}/g,""),"DTSTART;VALUE=DATE:"+x.start_date.replace(/-/g,""),"DTEND;VALUE=DATE:"+nextDay(end),"SUMMARY:"+icsEsc(x.name),"LOCATION:"+icsEsc(where),"DESCRIPTION:"+icsEsc("Confirm the date with the organizer before you go. https://"+x.site+"/show/"+x.id),"END:VEVENT","END:VCALENDAR"];
+ var a=el("a");a.href=URL.createObjectURL(new Blob([lines.join("\r\n")],{type:"text/calendar"}));a.download=(x.name.replace(/[^\w]+/g,"-").slice(0,40)||"show")+".ics";document.body.appendChild(a);a.click();a.remove()}
+function closeSheet(){var b=document.getElementById("sheetbg");if(b)b.remove();document.removeEventListener("keydown",escKey);if(last)last.focus&&last.focus()}
+function escKey(e){if(e.key==="Escape")closeSheet()}
+function openSheet(x){closeSheet();last=document.activeElement;var bg=el("div","sheetbg");bg.id="sheetbg";bg.onclick=function(e){if(e.target===bg)closeSheet()};
+ var sh=el("div","sheet");sh.setAttribute("role","dialog");sh.setAttribute("aria-modal","true");sh.setAttribute("aria-label",x.name);
+ var cl=el("button","x","Close");cl.type="button";cl.onclick=closeSheet;sh.appendChild(cl);sh.appendChild(el("h2",null,x.name));
+ var s=fromIso(x.start_date),m=el("div","meta");m.appendChild(document.createTextNode(nice(s,{weekday:"long",month:"long",day:"numeric",year:"numeric"})+(x.end_date&&x.end_date!==x.start_date?" to "+nice(fromIso(x.end_date),{month:"long",day:"numeric"}):"")));
+ m.appendChild(el("small",null,[x.venue,(x.city||"")+(x.state?", "+x.state:"")].filter(Boolean).join(" · ")));m.appendChild(el("small",null,(x.distance_mi!=null?Math.round(x.distance_mi)+" miles from "+data.zip+" · ":"")+(NAME[x.site]||"")+(x.unconfirmed?" · date not yet confirmed with the organizer":"")));sh.appendChild(m);
+ var acts=el("div","acts"),msg=el("div","msg");msg.setAttribute("aria-live","polite");
+ var open=el("a","pri","Open the show page");open.href="https://"+x.site+"/show/"+encodeURIComponent(x.id);open.target="_blank";open.rel="noopener noreferrer";acts.appendChild(open);
+ var st=el("button",null,starred[skey(x)]?"★ Starred (tap to remove)":"☆ Star this show");st.type="button";
+ st.onclick=function(){if(!signedIn){msg.style.color="#fcd34d";msg.textContent="Sign in on My collection to star shows.";return}var k=skey(x),on=!!starred[k];st.disabled=true;
+  fetch("/api/stars/"+encodeURIComponent(k),{method:on?"DELETE":"PUT",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:on?undefined:JSON.stringify({site:x.site,name:x.name,date:x.start_date,place:(x.city||"")+(x.state?", "+x.state:""),url:"https://"+x.site+"/show/"+x.id})})
+  .then(function(r){if(!r.ok)throw 0;if(on)delete starred[k];else starred[k]=1;st.textContent=starred[k]?"★ Starred (tap to remove)":"☆ Star this show";msg.style.color="#86efac";msg.textContent=on?"Removed from your starred shows.":"Saved to your starred shows."}).catch(function(){msg.style.color="#fca5a5";msg.textContent="Couldn't save that. Try again."}).then(function(){st.disabled=false})};
+ acts.appendChild(st);
+ var cb=el("button",null,"Add to my calendar");cb.type="button";cb.onclick=function(){downloadIcs(x);msg.style.color="#86efac";msg.textContent="Calendar file downloaded."};acts.appendChild(cb);
+ var seller=false;try{seller=localStorage.getItem("collectandcrawl.mode")==="seller"}catch(e){}
+ if(seller){var lb=el("button",null,"Add to my show log");lb.type="button";lb.onclick=function(){try{var L=JSON.parse(localStorage.getItem("collectandcrawl.logs.v1")||"[]");if(!Array.isArray(L))L=[];
+   if(L.some(function(y){return y.kind==="show"&&y.ref===x.id}))throw "dup";L.push({id:"log_show_"+Date.now().toString(36)+Math.random().toString(36).slice(2,7),kind:"show",name:x.name.slice(0,120),date:x.start_date,fee:0,travel:0,t:Date.now(),site:x.site,ref:x.id,city:(x.city||"")+(x.state?", "+x.state:"")});
+   localStorage.setItem("collectandcrawl.logs.v1",JSON.stringify(L));msg.style.color="#86efac";msg.textContent="Added. Find it under Selling on My collection.";lb.disabled=true}catch(e){msg.style.color="#fcd34d";msg.textContent=e==="dup"?"That show is already in your log.":"Couldn't save to this browser."}};acts.appendChild(lb)}
+ sh.appendChild(acts);sh.appendChild(msg);bg.appendChild(sh);document.body.appendChild(bg);document.addEventListener("keydown",escKey);cl.focus()}
 function mon(d){var m=new Date(d);m.setDate(d.getDate()-((d.getDay()+6)%7));return m}
 function render(){var out=document.getElementById("out");out.textContent="";if(!data)return;var counts={};data.items.forEach(function(x){counts[x.site]=(counts[x.site]||0)+1});
  var bar=el("div","chips");bar.style.margin="4px 0 8px";Object.keys(NAME).forEach(function(s){if(!counts[s])return;var b=el("button","chip");var dot=el("span","dot");dot.style.background=COL[s];b.appendChild(dot);b.appendChild(document.createTextNode(NAME[s]+" "+counts[s]));b.type="button";b.setAttribute("aria-pressed",String(filt[s]!==false));b.onclick=function(){filt[s]=filt[s]===false;render()};bar.appendChild(b)});
@@ -77,13 +111,19 @@ function render(){var out=document.getElementById("out");out.textContent="";if(!
  if(data.truncated.length)out.appendChild(el("p","note","Very busy range: "+data.truncated.map(function(s){return NAME[s]}).join(", ")+" has more shows than we can list. Narrow the dates or radius."));
  if(!list.length){document.getElementById("mapwrap").hidden=true;var n=el("p","none","No listed shows in this range. Try a bigger radius or longer dates, or ");var a=el("a",null,"suggest a show");a.href="/suggest";n.appendChild(a);n.appendChild(document.createTextNode("."));out.appendChild(n);return}
  var last="";list.forEach(function(x){var s=fromIso(x.start_date),k=iso(mon(s));if(k!==last){last=k;var e=new Date(mon(s));e.setDate(e.getDate()+6);out.appendChild(el("div","wk","Week of "+nice(mon(s),{month:"short",day:"numeric"})+" – "+nice(e,{month:"short",day:"numeric"})))}
-  var r=el("div","row"),l=el("div"),a=el("a");a.href="https://"+x.site+"/show/"+encodeURIComponent(x.id);a.target="_blank";a.rel="noopener noreferrer";var b=el("b",null,x.name);a.appendChild(b);l.appendChild(a);
+  var r=el("div","row"),l=el("div");r.tabIndex=0;r.setAttribute("role","button");r.setAttribute("aria-label","Details for "+x.name);r.onclick=function(){openSheet(x)};r.onkeydown=function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();openSheet(x)}};l.appendChild(el("b",null,x.name));
   var e2=x.end_date&&x.end_date!==x.start_date?" – "+nice(fromIso(x.end_date)):"";l.appendChild(el("small",null,nice(s)+e2+" · "+(x.city||"")+(x.state?", "+x.state:"")+(x.venue?" · "+x.venue:"")));
   var rt=el("div");rt.style.textAlign="right";rt.appendChild(el("small",null,x.distance_mi!=null?Math.round(x.distance_mi)+" mi":""));var t=el("span","tag",NAME[x.site]||x.site);rt.appendChild(t);if(x.unconfirmed)rt.appendChild(el("span","tag u","unconfirmed"));r.appendChild(l);r.appendChild(rt);out.appendChild(r)})}
 var z=document.getElementById("z");try{z.value=localStorage.getItem("collectandcrawl.zip")||""}catch(e){}
-fetch("/api/prefs",{credentials:"same-origin"}).then(function(r){return r.ok?r.json():null}).then(function(p){if(p&&p.zip&&!z.value)z.value=p.zip;if(p&&p.radius&&[50,100,250,500].indexOf(p.radius)>=0){radius=p.radius;drawChips()}}).catch(function(){});
-document.getElementById("f").onsubmit=function(e){e.preventDefault();var err=document.getElementById("err");err.textContent="";var r=range();if(!r){err.textContent="Pick both dates.";return}
- var b=document.getElementById("b");b.disabled=true;b.textContent="Searching…";try{localStorage.setItem("collectandcrawl.zip",z.value)}catch(e){}
+fetch("/api/prefs",{credentials:"same-origin"}).then(function(r){return r.ok?r.json():null}).then(function(p){if(p&&p.radius&&[50,100,250,500].indexOf(p.radius)>=0){radius=p.radius;drawChips()}if(p&&p.zip&&!z.value){z.value=p.zip;run()}}).catch(function(){});
+var timer=null;
+function run(){var err=document.getElementById("err");err.textContent="";if(!/^\d{5}$/.test(z.value.trim()))return;var r=range();if(!r)return;
+ var out=document.getElementById("out");if(!data)out.textContent="Searching…";try{localStorage.setItem("collectandcrawl.zip",z.value.trim())}catch(e){}
  fetch("/api/trip?zip="+encodeURIComponent(z.value.trim())+"&radius="+radius+"&date_from="+r[0]+"&date_to="+r[1]).then(function(x){return x.json().then(function(j){if(!x.ok)throw new Error(typeof j.detail==="string"?j.detail:"Check the ZIP and dates.");return j})})
- .then(function(j){data=j;filt={};render()}).catch(function(x){err.textContent=x.message}).then(function(){b.disabled=false;b.textContent="Find shows"})};
+ .then(function(j){data=j;filt={};render()}).catch(function(x){out.textContent="";err.textContent=x.message})}
+function soon(){clearTimeout(timer);timer=setTimeout(run,250)}
+document.getElementById("f").onsubmit=function(e){e.preventDefault();run()};
+z.addEventListener("input",function(){if(/^\d{5}$/.test(z.value.trim()))soon()});
+['d0','d1'].forEach(function(id){document.getElementById(id).addEventListener("change",soon)});
+if(z.value&&/^\d{5}$/.test(z.value.trim()))run();
 </script>
