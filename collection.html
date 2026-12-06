@@ -181,6 +181,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
   <div id="tabs" class="tabs" role="tablist" aria-label="Sections"></div>
   <div id="pane-work"><div id="shows" hidden></div><div id="hunt" hidden></div></div>
   <div id="pane-inv">
+  <div id="welcome" class="acct" hidden><b>Welcome. Start by adding something you own or want.</b><div class="note" style="margin:6px 0 0">Fill in the form below (just a name is enough), or use “Snap” to photograph an item. Everything stays on this device unless you sign in.</div></div>
   <div class="stats" id="stats"></div>
   <div id="charts" class="chartbox" hidden></div>
 
@@ -188,8 +189,8 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
   <form id="f" autocomplete="off">
     <div class="fh"><h2>Add an item</h2><div class="qa">
       <button type="button" class="ghost sm" id="snap"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13.5" r="3.5"/></svg>Snap</button>
-      <button type="button" class="ghost sm" id="many"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-5 4 4 3-3 4 4"/></svg>Photos → items</button>
-      <button type="button" class="ghost sm" id="fold"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2H10l2 2.5h6.5a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>Folder</button>
+      <button type="button" class="ghost sm" id="many" title="Pick several photos and turn each into an item"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-5 4 4 3-3 4 4"/></svg>Add from photos</button>
+      <button type="button" class="ghost sm" id="fold" title="Import a whole folder of photos"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2H10l2 2.5h6.5a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>Import folder</button>
     </div><input type="file" id="foldf" webkitdirectory multiple hidden /><input type="file" id="snapf" accept="image/*" capture="environment" hidden /><input type="file" id="manyf" accept="image/*" multiple hidden /></div>
     <div class="grid fg">
       <div class="s2"><label for="hobby">Hobby</label><select id="hobby"></select></div>
@@ -374,8 +375,8 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
     own.forEach(function (i) { var q = i.qty || 1; count += q; if (i.paid != null) paid += i.paid * q; if (i.value != null) val += i.value * q; });
     items.forEach(function (i) { pics += i.photos.length; });
     var want = items.filter(function (i) { return i.status === "want"; }).length;
-    var stats = $("stats"); stats.textContent = "";
-    [[count, "items owned"], [want, "on your want list"], [money(paid), "paid (where entered)"], [money(val), "estimated value"], [pics, "photos"]].forEach(function (p) {
+    var stats = $("stats"); stats.textContent = ""; $("welcome").hidden = items.length > 0; stats.hidden = items.length === 0;
+    [[count, "items owned"], [want, "on your want list"], [money(paid), "total paid"], [money(val), "estimated value"], [pics, "photos"]].forEach(function (p) {
       var d = el("div", "stat"); d.appendChild(el("b", null, String(p[0]))); d.appendChild(el("small", null, p[1])); stats.appendChild(d);
     });
     var last = parseInt(localStorage.getItem(BK) || "0", 10), old = !last || Date.now() - last > 30 * 864e5;
@@ -906,7 +907,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
   function drawSettings() {
     var a = $("acct2"); a.textContent = ""; a.hidden = !meta.email; if (!meta.email) return;
     var hd = el("button", "sethd"); hd.type = "button"; hd.setAttribute("aria-expanded", String(setOpen));
-    var left = el("span"); left.appendChild(document.createTextNode("Settings, passkeys & starred shows")); var sum = el("small"); left.appendChild(sum); hd.appendChild(left); hd.appendChild(el("i", "chev")); a.appendChild(hd);
+    var left = el("span"); left.appendChild(document.createTextNode("Settings & starred shows")); var sum = el("small"); left.appendChild(sum); hd.appendChild(left); hd.appendChild(el("i", "chev")); a.appendChild(hd);
     var body = el("div", "setbody"); body.hidden = !setOpen; a.appendChild(body);
     hd.onclick = function () { setOpen = !setOpen; hd.setAttribute("aria-expanded", String(setOpen)); body.hidden = !setOpen; };
     var msg = el("p"); msg.setAttribute("aria-live", "polite");
@@ -1000,7 +1001,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
     var seg = el("span", "seg"); seg.setAttribute("role", "group"); seg.setAttribute("aria-label", "How you use this page");
     [["buyer", "Buy & hunt"], ["seller", "Sell at tables"]].forEach(function (x) { var t = el("button", null, x[1]); t.type = "button"; t.setAttribute("aria-pressed", String(mode === x[0])); t.onclick = function () { setMode(x[0], true); }; seg.appendChild(t); });
     b.appendChild(seg);
-    b.appendChild(el("span", null, mode === "seller" ? "Log what you sell at each show and see what it earned." : "Keep a want list; tap Found it when you buy one."));
+    b.appendChild(el("span", null, (mode === "seller" ? "Log what you sell at each show and see what it earned." : "Keep a want list; tap Found it when you buy one.") + " This changes what the Selling tab shows."));
   }
   function textInput(label, id, type, ph, extra) {
     var d = el("div"), l = el("label", null, label); l.setAttribute("for", id); var i = el("input"); i.id = id; i.type = type || "text"; if (ph) i.placeholder = ph;
