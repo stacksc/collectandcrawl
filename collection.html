@@ -1017,7 +1017,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
     function draw() {
       ul.textContent = ""; if (!data.length) { close(); return; }
       data.forEach(function (x, i) { var l = label(x), li = el("li"); li.setAttribute("role", "option"); li.appendChild(el("span", "m", Array.isArray(l) ? l[0] : l)); if (Array.isArray(l) && l[1]) li.appendChild(el("small", null, l[1]));
-        li.onmousedown = function (e) { e.preventDefault(); choose(i); }; ul.appendChild(li); });
+        li.onmousedown = function (e) { e.preventDefault(); }; li.onclick = function (e) { e.preventDefault(); e.stopPropagation(); choose(i); }; ul.appendChild(li); });
       ul.hidden = false; input.setAttribute("aria-expanded", "true"); act = -1;
     }
     function choose(i) { var x = data[i]; close(); onPick(x); }
@@ -1190,7 +1190,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
     var zr = el("div", "zr"), zp = textInput("Near ZIP", "nsz", "text", "60142", { inputmode: "numeric", maxlength: "5" }), rd = textInput("Within (mi)", "nsr", "number", "100"); zr.appendChild(zp); zr.appendChild(rd);
     var n = textInput("Show name", "nsn", "text", "start typing: shows near you appear"), d = textInput("Date", "nsd", "text", "");
     box.appendChild(zr); box.appendChild(n); box.appendChild(d); var hint = el("small", "sghint", "Pick a suggestion to fill the name and date, or type your own."); box.appendChild(hint);
-    var zI = zp.querySelector("input"), rI = rd.querySelector("input"), nI = n.querySelector("input"), picked = null;
+    var zI = zp.querySelector("input"), rI = rd.querySelector("input"), nI = n.querySelector("input"), picked = null, lastPick = 0;
     rI.min = "5"; rI.max = "500"; rI.value = "100"; zI.value = localStorage.getItem(ZK) || "";
     api("/api/prefs", "GET").then(function (p) { if (p.zip && !zI.value) zI.value = p.zip; if (p.radius) rI.value = p.radius; sg.refresh(); }).catch(function () {});
     var dp = datePick(d.querySelector("input"), new Date().toISOString().slice(0, 10));
@@ -1200,11 +1200,11 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
       return api("/api/show-suggest?q=" + encodeURIComponent(q) + "&zip=" + encodeURIComponent(z) + "&radius=" + encodeURIComponent(rI.value || 100), "GET").then(function (r) {
         hint.textContent = r.items.length ? "Pick one to fill in the name and date." : (r.zip ? "No listed shows match. Type your own and we'll use that." : "Add your ZIP above to see shows near you."); return r.items; });
     }, function (x) { function fd(v) { var m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(v || ""); return m ? new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : v; } var a = fd(x.start_date), b = x.end_date && x.end_date !== x.start_date ? " – " + fd(x.end_date) : ""; return [x.name, a + b + " · " + (x.city || "") + (x.state ? ", " + x.state : "") + (x.distance_mi != null ? " · " + Math.round(x.distance_mi) + " mi" : "") + " · " + (SITE_NAME[x.site] || x.site) + (x.unconfirmed ? " · date unconfirmed" : "")]; },
-      function (x) { picked = x; nI.value = x.name; dp.set(x.start_date); hint.textContent = "Filled in from the listing. Change anything you like."; }, true);
+      function (x) { picked = x; lastPick = Date.now(); nI.value = x.name; dp.set(x.start_date); hint.textContent = "Filled in from the listing. Change anything you like."; }, true);
     zI.addEventListener("change", function () { sg.refresh(); }); nI.addEventListener("input", function () { picked = null; });
     var row = el("div", "row"); row.style.marginTop = "14px"; var c = el("button", "ghost", "Cancel"), ok = el("button", null, "Add");
     function close() { m.remove(); } c.onclick = close; m.onclick = function (e) { if (e.target === m) close(); };
-    ok.onclick = function () { var nm = nI.value.trim(); if (!nm) { hint.textContent = "Enter a show name first."; hint.style.color = "#fca5a5"; nI.focus(); return; }
+    ok.onclick = function () { if (Date.now() - lastPick < 600) return; var nm = nI.value.trim(); if (!nm) { hint.textContent = "Enter a show name first."; hint.style.color = "#fca5a5"; nI.focus(); return; }
       var s = { id: "log_show_" + uid(), kind: "show", name: nm.slice(0, 120), date: d.querySelector("input").dataset.iso || "", fee: 0, travel: 0, t: Date.now() };
       if (picked) { s.site = picked.site; s.ref = picked.id; s.city = [picked.city, picked.state].filter(Boolean).join(", "); }
       logs.push(s); openShow = s.id; saveLogs(); close(); renderShows(); };
