@@ -145,6 +145,8 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
   .shows details{background:#0b0f17;border:1px solid #27272a;border-radius:12px;margin-top:10px} .shows summary{cursor:pointer;padding:12px 14px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-weight:600} .shows summary small{color:#a1a1aa;font-weight:400} .shows .net.pos{color:#86efac} .shows .net.neg{color:#fca5a5}
   .shows .in{padding:0 14px 14px} .shows .tx{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid #1f2430;font-size:13.5px} .shows .tx small{color:#9ca3af} .shows .sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:10px 0} .shows .sum div{background:#111827;border-radius:10px;padding:8px 10px} .shows .sum b{display:block;font-size:16px} .shows .sum small{color:#a1a1aa;font-size:11.5px}
   .shows .f{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin-top:10px} .shows .f>div{flex:1 1 110px} .shows .f label{margin-bottom:3px}
+  .calcbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 12px} .calcbar label{display:flex;gap:6px;align-items:center;color:#d4d4dc;font-size:14px} .calcbar input,.calcbar select{width:auto;max-width:130px;padding:8px 10px}
+  .calcwrap{overflow-x:auto;margin:0 0 14px;border:1px solid #4d5160;border-radius:12px} table.calc{width:100%;border-collapse:collapse;font-size:14px;min-width:640px} table.calc th,table.calc td{padding:8px 10px;border-top:1px solid #3a3f4d;text-align:left;vertical-align:middle} table.calc thead th{border-top:0;color:#bcbcc6;font-weight:600;white-space:nowrap} table.calc .num{text-align:right;white-space:nowrap} table.calc td small{display:block;color:#9ca3af} table.calc tr.on{background:#ffffff0a} table.calc input[type=number]{width:96px;text-align:right;padding:6px 8px} table.calc input[type=checkbox]{width:18px;height:18px;accent-color:#fbbf24} .gain{color:#86efac} .loss{color:#fca5a5}
   .tabs{display:flex;gap:4px;border-bottom:1px solid #27272a;margin:0 0 16px} .tabs button{background:transparent;color:#a1a1aa;border-radius:10px 10px 0 0;padding:10px 18px;font-weight:600;font-size:14.5px;border-bottom:2px solid transparent;margin-bottom:-1px} .tabs button[aria-selected=true]{color:#fbbf24;border-bottom-color:#fbbf24;background:#ffffff08} .tabs button:hover{color:#f4f4f5;filter:none}
   .hunt{background:#111827;border:1px solid #27272a;border-radius:14px;padding:16px;margin-bottom:16px} .hunt h2{margin:0 0 4px;font-size:17px} .hunt .hint{color:#a1a1aa;font-size:13px;margin:0 0 12px} .hunt .w{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:10px 0;border-top:1px solid #1f2430;flex-wrap:wrap} .hunt .w small{display:block;color:#a1a1aa;font-size:12.5px}
   .bring{background:#111827;border-radius:10px;padding:10px 12px;margin:10px 0} .bring .bt{display:flex;align-items:center;gap:10px;flex-wrap:wrap} .bring .bt small{color:#bcbcc6;flex:1} .chips2{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px} .bc{background:#1f2937;border:1px solid #4d5160;border-radius:99px;padding:3px 10px;font-size:12.5px} .bc.done{opacity:.6;text-decoration:line-through}
@@ -179,6 +181,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
   <div id="remind" hidden></div>
   <div id="modebar" class="modebar"></div>
   <div id="tabs" class="tabs" role="tablist" aria-label="Sections"></div>
+  <div id="pane-calc" hidden></div>
   <div id="pane-work"><div id="shows" hidden></div><div id="hunt" hidden></div></div>
   <div id="pane-inv">
   <div id="welcome" class="acct" hidden><b>Welcome. Start by adding something you own or want.</b><div class="note" style="margin:6px 0 0">Fill in the form below (just a name is enough), or use “Snap” to photograph an item. Everything stays on this device unless you sign in.</div></div>
@@ -969,13 +972,83 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
   var SITE_HOBBY = { "cardcrawl.cloud": "cards", "recordcrawl.cloud": "records", "bladecrawl.cloud": "knives", "coincrawl.cloud": "coins", "comiccrawl.cloud": "comics" };
   var SITE_NAME = { "cardcrawl.cloud": "CardCrawl", "recordcrawl.cloud": "RecordCrawl", "bladecrawl.cloud": "BladeCrawl", "coincrawl.cloud": "CoinCrawl", "comiccrawl.cloud": "ComicCrawl" };
 
-  var tab = localStorage.getItem("collectandcrawl.tab") === "work" ? "work" : "inv";
+  var tab = (["work", "calc"].indexOf(localStorage.getItem("collectandcrawl.tab")) >= 0 ? localStorage.getItem("collectandcrawl.tab") : "inv");
+  /* Profit calculator: pick owned items, set a sell price, see gain/loss. Nothing here changes your items. */
+  var calcSel = {}, calcPrice = {}, calcFee = parseFloat(localStorage.getItem("cc.calc.fee") || "0") || 0;
+  function renderCalc() {
+    var root = $("pane-calc"); root.textContent = "";
+    var own = items.filter(function (i) { return i.status === "own" && !i.draft; });
+    root.appendChild(el("p", "note", "Tick what you might sell, set a price for each, and see what you'd make or lose. This is a what-if: it doesn't change your items."));
+    if (!own.length) { root.appendChild(el("div", "empty", "Add something you own on the Inventory tab first.")); return; }
+    var bar = el("div", "calcbar");
+    var f1 = el("label", null, "Fees (%) "); var fee = el("input"); fee.type = "number"; fee.min = "0"; fee.max = "100"; fee.step = "0.1"; fee.value = calcFee || ""; fee.placeholder = "0"; fee.setAttribute("aria-label", "Fees as a percent of the sale"); fee.title = "Table, platform or payment fees as a percent of the sale price";
+    fee.oninput = function () { calcFee = Math.min(100, Math.max(0, parseFloat(fee.value) || 0)); try { localStorage.setItem("cc.calc.fee", String(calcFee)); } catch (e) {} paint(); };
+    f1.appendChild(fee); bar.appendChild(f1);
+    var f2 = el("label", null, "Set all prices to "); var all = el("input"); all.type = "number"; all.min = "0"; all.step = "0.01"; all.placeholder = "0.00"; all.setAttribute("aria-label", "One price for every ticked item");
+    var unit = el("select"); unit.setAttribute("aria-label", "Unit"); [["usd", "$ each"], ["est", "% of est. value"], ["paid", "% of what I paid"]].forEach(function (u) { unit.appendChild(new Option(u[1], u[0])); });
+    var go = el("button", "ghost sm", "Apply"); go.type = "button";
+    go.onclick = function () {
+      var v = parseFloat(all.value); if (isNaN(v) || v < 0) return;
+      own.forEach(function (i) { if (!calcSel[i.id]) return; var p = unit.value === "usd" ? v : unit.value === "est" ? (i.value == null ? null : i.value * v / 100) : (i.paid == null ? null : i.paid * v / 100); if (p != null) calcPrice[i.id] = String(Math.round(p * 100) / 100); });
+      renderCalc();
+    };
+    f2.appendChild(all); f2.appendChild(unit); bar.appendChild(f2); bar.appendChild(go);
+    var selAll = el("button", "ghost sm", "Tick all"); selAll.type = "button"; selAll.onclick = function () { own.forEach(function (i) { calcSel[i.id] = true; }); renderCalc(); };
+    var selNone = el("button", "ghost sm", "Clear"); selNone.type = "button"; selNone.onclick = function () { calcSel = {}; renderCalc(); };
+    bar.appendChild(selAll); bar.appendChild(selNone); root.appendChild(bar);
+    var wrap = el("div", "calcwrap"), tb = el("table", "calc"), hd = el("tr");
+    ["", "Item", "Qty", "Paid ea.", "Est. ea.", "Sell ea.", "Net gain/loss", "Margin", "Break-even ea."].forEach(function (h, n) { var th = el("th", n > 1 ? "num" : null, h); th.scope = "col"; hd.appendChild(th); });
+    var th0 = el("thead"); th0.appendChild(hd); tb.appendChild(th0);
+    var body = el("tbody"), cells = {};
+    own.forEach(function (i) {
+      var tr = el("tr"), c0 = el("td"), cb = el("input"); cb.type = "checkbox"; cb.checked = !!calcSel[i.id]; cb.setAttribute("aria-label", "Include " + i.name);
+      cb.onchange = function () { calcSel[i.id] = cb.checked; if (cb.checked && calcPrice[i.id] == null && i.value != null) { calcPrice[i.id] = String(i.value); renderCalc(); } else paint(); };
+      c0.appendChild(cb); tr.appendChild(c0);
+      var nm = el("td", null, i.name); if (i.detail) { nm.appendChild(el("small", null, i.detail)); } tr.appendChild(nm);
+      tr.appendChild(el("td", "num", String(i.qty || 1))); tr.appendChild(el("td", "num", money(i.paid))); tr.appendChild(el("td", "num", money(i.value)));
+      var tp = el("td", "num"), pi = el("input"); pi.type = "number"; pi.min = "0"; pi.step = "0.01"; pi.inputMode = "decimal"; pi.placeholder = "0.00"; pi.value = calcPrice[i.id] == null ? "" : calcPrice[i.id]; pi.setAttribute("aria-label", "Sell price each for " + i.name);
+      pi.oninput = function () { calcPrice[i.id] = pi.value; if (pi.value !== "" && !calcSel[i.id]) { calcSel[i.id] = true; cb.checked = true; } paint(); };
+      tp.appendChild(pi); tr.appendChild(tp);
+      var tn = el("td", "num"), tm = el("td", "num"), tbk = el("td", "num"); tr.appendChild(tn); tr.appendChild(tm); tr.appendChild(tbk); cells[i.id] = [tn, tm, tbk, tr];
+      body.appendChild(tr);
+    });
+    tb.appendChild(body); var foot = el("tfoot"); tb.appendChild(foot); wrap.appendChild(tb); root.appendChild(wrap);
+    var sum = el("div", "stats"); root.appendChild(sum); var warn = el("p", "note"); root.appendChild(warn);
+    function sign(n) { return (n > 0 ? "+" : n < 0 ? "−" : "") + money(Math.abs(n)); }
+    function paint() {
+      var rev = 0, fees = 0, cost = 0, n = 0, unknown = 0, noPrice = 0, wins = 0, loses = 0, best = null, worst = null;
+      own.forEach(function (i) {
+        var q = i.qty || 1, c = cells[i.id], p = parseFloat(calcPrice[i.id]), sel = !!calcSel[i.id];
+        c[3].className = sel ? "on" : "";
+        var be = i.paid == null ? null : i.paid / (1 - Math.min(calcFee, 99.9) / 100);
+        c[2].textContent = be == null ? "–" : money(Math.round(be * 100) / 100);
+        if (isNaN(p) || i.paid == null) { c[0].textContent = "–"; c[0].className = "num"; c[1].textContent = "–"; }
+        else { var net = p * q * (1 - calcFee / 100) - i.paid * q; c[0].textContent = sign(Math.round(net * 100) / 100); c[0].className = "num " + (net >= 0 ? "gain" : "loss"); c[1].textContent = i.paid > 0 ? Math.round(net / (i.paid * q) * 1000) / 10 + "%" : "–"; }
+        if (!sel) return; n++;
+        if (isNaN(p)) { noPrice++; return; }
+        if (i.paid == null) { unknown++; return; }
+        var gross = p * q, fe = gross * calcFee / 100, net2 = gross - fe - i.paid * q; rev += gross; fees += fe; cost += i.paid * q;
+        if (net2 >= 0) wins++; else loses++;
+        if (best == null || net2 > best[1]) best = [i.name, net2]; if (worst == null || net2 < worst[1]) worst = [i.name, net2];
+      });
+      var net = rev - fees - cost; sum.textContent = "";
+      [[sign(Math.round(net * 100) / 100), net >= 0 ? "net gain" : "net loss", net >= 0 ? "gain" : "loss"], [money(Math.round(rev * 100) / 100), "sales"], [money(Math.round(fees * 100) / 100), "fees"], [money(Math.round(cost * 100) / 100), "what you paid"], [cost > 0 ? Math.round(net / cost * 1000) / 10 + "%" : "–", "return on cost"]].forEach(function (p) {
+        var d = el("div", "stat"), b = el("b", p[2] || null, p[0]); d.appendChild(b); d.appendChild(el("small", null, p[1])); sum.appendChild(d); });
+      var msg = [];
+      if (!n) msg.push("Tick at least one item to see totals.");
+      if (wins + loses > 0) msg.push(wins + " would make money, " + loses + " would lose" + (best ? ". Best: " + best[0] + " (" + sign(Math.round(best[1] * 100) / 100) + ")" : "") + (worst && loses ? ". Worst: " + worst[0] + " (" + sign(Math.round(worst[1] * 100) / 100) + ")." : "."));
+      if (noPrice) msg.push(noPrice + " ticked item" + (noPrice > 1 ? "s have" : " has") + " no sell price yet.");
+      if (unknown) msg.push(unknown + " ticked item" + (unknown > 1 ? "s have" : " has") + " no “paid” amount, so " + (unknown > 1 ? "they're" : "it's") + " left out of the gain/loss.");
+      warn.textContent = msg.join(" ");
+    }
+    paint();
+  }
   function setTab(t) { tab = t; try { localStorage.setItem("collectandcrawl.tab", t); } catch (e) {} renderTabs(); }
   function renderTabs() {
     var b = $("tabs"); b.textContent = "";
-    [["inv", "Inventory"], ["work", mode === "seller" ? "Selling" : "Hunting"]].forEach(function (x) {
+    [["inv", "Inventory"], ["work", mode === "seller" ? "Selling" : "Hunting"], ["calc", "Profit calculator"]].forEach(function (x) {
       var t = el("button", null, x[1]); t.type = "button"; t.setAttribute("role", "tab"); t.setAttribute("aria-selected", String(tab === x[0])); t.onclick = function () { setTab(x[0]); }; b.appendChild(t); });
-    $("pane-inv").hidden = tab !== "inv"; $("pane-work").hidden = tab !== "work"; renderShows(); renderHunt();
+    $("pane-inv").hidden = tab !== "inv"; $("pane-work").hidden = tab !== "work"; $("pane-calc").hidden = tab !== "calc"; renderShows(); renderHunt(); if (tab === "calc") renderCalc();
   }
   function renderHunt() {
     var w = $("hunt"); w.textContent = ""; w.hidden = mode !== "buyer"; if (mode !== "buyer" || tab !== "work") return;
@@ -997,7 +1070,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
     renderModebar(); renderTabs();
   }
   function renderModebar() {
-    var b = $("modebar"); b.textContent = ""; b.appendChild(el("span", null, "I mostly:"));
+    var b = $("modebar"); b.textContent = ""; b.appendChild(el("span", null, "My actions:"));
     var seg = el("span", "seg"); seg.setAttribute("role", "group"); seg.setAttribute("aria-label", "How you use this page");
     [["buyer", "Buy & hunt"], ["seller", "Sell at tables"]].forEach(function (x) { var t = el("button", null, x[1]); t.type = "button"; t.setAttribute("aria-pressed", String(mode === x[0])); t.onclick = function () { setMode(x[0], true); }; seg.appendChild(t); });
     b.appendChild(seg);
