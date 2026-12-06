@@ -145,6 +145,13 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
   .shows details{background:#0b0f17;border:1px solid #27272a;border-radius:12px;margin-top:10px} .shows summary{cursor:pointer;padding:12px 14px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-weight:600} .shows summary small{color:#a1a1aa;font-weight:400} .shows .net.pos{color:#86efac} .shows .net.neg{color:#fca5a5}
   .shows .in{padding:0 14px 14px} .shows .tx{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid #1f2430;font-size:13.5px} .shows .tx small{color:#71717a} .shows .sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:10px 0} .shows .sum div{background:#111827;border-radius:10px;padding:8px 10px} .shows .sum b{display:block;font-size:16px} .shows .sum small{color:#a1a1aa;font-size:11.5px}
   .shows .f{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin-top:10px} .shows .f>div{flex:1 1 110px} .shows .f label{margin-bottom:3px}
+  .tabs{display:flex;gap:4px;border-bottom:1px solid #27272a;margin:0 0 16px} .tabs button{background:transparent;color:#a1a1aa;border-radius:10px 10px 0 0;padding:10px 18px;font-weight:600;font-size:14.5px;border-bottom:2px solid transparent;margin-bottom:-1px} .tabs button[aria-selected=true]{color:#fbbf24;border-bottom-color:#fbbf24;background:#ffffff08} .tabs button:hover{color:#f4f4f5;filter:none}
+  .hunt{background:#111827;border:1px solid #27272a;border-radius:14px;padding:16px;margin-bottom:16px} .hunt h2{margin:0 0 4px;font-size:17px} .hunt .hint{color:#a1a1aa;font-size:13px;margin:0 0 12px} .hunt .w{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:10px 0;border-top:1px solid #1f2430;flex-wrap:wrap} .hunt .w small{display:block;color:#a1a1aa;font-size:12.5px}
+  .sgw{position:relative} .sg{position:absolute;z-index:60;left:0;right:0;top:calc(100% + 6px);margin:0;padding:5px;list-style:none;max-height:280px;overflow:auto;background:#141a26;border:1px solid #3f3f46;border-radius:10px;box-shadow:0 14px 34px rgb(0 0 0 / .55);scrollbar-width:thin}
+  .sg li{padding:8px 10px;border-radius:7px;cursor:pointer;display:grid;gap:2px} .sg li .m{font-weight:600;color:#f4f4f5} .sg li small{color:#a1a1aa;font-size:12px} .sg li:hover,.sg li.act{background:#262d3d}
+  .cal{position:absolute;z-index:70;left:0;top:calc(100% + 6px);width:292px;max-width:92vw;background:#141a26;border:1px solid #3f3f46;border-radius:12px;padding:10px;box-shadow:0 14px 34px rgb(0 0 0 / .55)} .cal .ch{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px} .cal .ch b{font-size:14px}
+  .cal .cg{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;text-align:center} .cal .dw{font-size:11px;color:#71717a;padding:3px 0} .cal .cg button{background:transparent;color:#e4e4e7;padding:7px 0;border-radius:8px;font-weight:500;font-size:13px} .cal .cg button:hover{background:#262d3d} .cal .cg button.td{box-shadow:inset 0 0 0 1px #fbbf24} .cal .cg button.sel{background:#fbbf24;color:#1a1005;font-weight:700}
+  .cal .cq{display:flex;gap:6px;margin-top:8px} .zr{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px} .sghint{display:block;margin-top:8px;color:#a1a1aa;font-size:12px} .modal .sgw input,.modal input{width:100%}
   .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 </style>
 </head>
@@ -158,7 +165,9 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
   <div id="acct2" class="acct" hidden></div>
   <div id="remind" hidden></div>
   <div id="modebar" class="modebar"></div>
-  <div id="shows" hidden></div>
+  <div id="tabs" class="tabs" role="tablist" aria-label="Sections"></div>
+  <div id="pane-work"><div id="shows" hidden></div><div id="hunt" hidden></div></div>
+  <div id="pane-inv">
   <div class="stats" id="stats"></div>
   <div id="charts" class="chartbox" hidden></div>
 
@@ -202,6 +211,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
     <tbody id="rows"></tbody>
   </table></div>
   <div class="empty" id="empty" hidden>Nothing here yet. Add your first item above.</div>
+  </div>
 
   <p class="note">Privacy: without an account this page keeps your items and photos only in this browser and sends them nowhere. Clearing your browser data erases them, so use “Back up (with photos)”. Signed in, your items and photos also sync to your account (see <a href="/privacy">how it works &amp; privacy</a>). On iPhone, adding this page to your Home Screen helps stop Safari from clearing it. To move to another device, export here and import there.</p>
 </div>
@@ -257,7 +267,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
       else if ((e.key === "Enter" || e.key === " ") && w.classList.contains("open")) { e.preventDefault(); pick(act); }
       else if (e.key === "Escape") close();
     };
-    document.addEventListener("click", function (e) { if (!w.contains(e.target)) close(); });
+    document.addEventListener("click", function onDoc(e) { if (!w.isConnected) { document.removeEventListener("click", onDoc); return; } if (!w.contains(e.target)) close(); });
     Object.defineProperty(sel, "value", { get: function () { return vdesc.get.call(sel); }, set: function (v) { vdesc.set.call(sel, v); label(); } });
     new MutationObserver(label).observe(sel, { childList: true }); label();
     return w;
@@ -398,7 +408,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
   }
 
   function render() {
-    renderStats(); renderDrafts(); renderCharts();
+    renderStats(); renderDrafts(); renderCharts(); if (typeof renderHunt === "function") renderHunt();
     var list = filtered(), body = $("rows"); body.textContent = "";
     $("empty").hidden = list.length > 0;
     $("empty").textContent = items.length ? "No items match your filters." : "Nothing here yet. Add your first item above.";
@@ -633,10 +643,10 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
     FIELDS.forEach(function (f) {
       box.appendChild(el("label", null, f[1])); var sel = document.createElement("select"), o0 = document.createElement("option"); o0.value = "-1"; o0.textContent = "(skip)"; sel.appendChild(o0);
       head.forEach(function (h, i) { var o = document.createElement("option"); o.value = String(i); o.textContent = h || "Column " + (i + 1); sel.appendChild(o); });
-      sel.value = String(pick[f[0]]); box.appendChild(sel); selects[f[0]] = sel;
+      sel.value = String(pick[f[0]]); box.appendChild(sel); skin(sel); selects[f[0]] = sel;
     });
     box.appendChild(el("label", null, "Hobby for rows without one")); var hs = document.createElement("select");
-    Object.keys(HOBBIES).forEach(function (k) { var o = document.createElement("option"); o.value = k; o.textContent = HOBBIES[k]; hs.appendChild(o); }); hs.value = $("hobby").value; box.appendChild(hs);
+    Object.keys(HOBBIES).forEach(function (k) { var o = document.createElement("option"); o.value = k; o.textContent = HOBBIES[k]; hs.appendChild(o); }); hs.value = $("hobby").value; box.appendChild(hs); skin(hs);
     var pv = el("div", "pv"); box.appendChild(pv);
     var row = el("div", "row"); row.style.marginTop = "14px"; var cancel = el("button", "ghost", "Cancel"), go = el("button", null, "Import"); row.appendChild(cancel); row.appendChild(go); box.appendChild(row);
     m.appendChild(box); document.body.appendChild(m); Object.keys(selects).concat([]).forEach(function (k) { skin(selects[k]); }); skin(hs);
@@ -939,14 +949,38 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
     }).catch(function () {});
   }
   /* ---------- buying / selling mode, show log (synced), "found it" ---------- */
-  var LK = "collectandcrawl.logs.v1", MK = "collectandcrawl.mode";
+  var LK = "collectandcrawl.logs.v1", MK = "collectandcrawl.mode", ZK = "collectandcrawl.zip";
   var logs = []; try { logs = JSON.parse(localStorage.getItem(LK) || "[]"); } catch (e) { logs = []; } if (!Array.isArray(logs)) logs = [];
   var mode = localStorage.getItem(MK) === "seller" ? "seller" : "buyer";
+  var SITE_HOBBY = { "cardcrawl.cloud": "cards", "recordcrawl.cloud": "records", "bladecrawl.cloud": "knives", "coincrawl.cloud": "coins", "comiccrawl.cloud": "comics" };
+  var SITE_NAME = { "cardcrawl.cloud": "CardCrawl", "recordcrawl.cloud": "RecordCrawl", "bladecrawl.cloud": "BladeCrawl", "coincrawl.cloud": "CoinCrawl", "comiccrawl.cloud": "ComicCrawl" };
+
+  var tab = localStorage.getItem("collectandcrawl.tab") === "work" ? "work" : "inv";
+  function setTab(t) { tab = t; try { localStorage.setItem("collectandcrawl.tab", t); } catch (e) {} renderTabs(); }
+  function renderTabs() {
+    var b = $("tabs"); b.textContent = "";
+    [["inv", "Inventory"], ["work", mode === "seller" ? "Selling" : "Hunting"]].forEach(function (x) {
+      var t = el("button", null, x[1]); t.type = "button"; t.setAttribute("role", "tab"); t.setAttribute("aria-selected", String(tab === x[0])); t.onclick = function () { setTab(x[0]); }; b.appendChild(t); });
+    $("pane-inv").hidden = tab !== "inv"; $("pane-work").hidden = tab !== "work"; renderShows(); renderHunt();
+  }
+  function renderHunt() {
+    var w = $("hunt"); w.textContent = ""; w.hidden = mode !== "buyer"; if (mode !== "buyer") return;
+    var card = el("div", "hunt"); card.appendChild(el("h2", null, "Want list")); card.appendChild(el("p", "hint", "What you're hunting for. When you find one at a show, tap Found it and enter what you paid."));
+    var add = el("button", null, "+ Add something you're hunting"); add.type = "button"; add.onclick = function () { setTab("inv"); $("status").value = "want"; $("name").focus(); window.scrollTo({ top: $("f").offsetTop - 20, behavior: "smooth" }); }; card.appendChild(add);
+    var want = items.filter(function (i) { return i.status === "want"; }).sort(function (a, b) { return a.name.localeCompare(b.name); });
+    if (!want.length) card.appendChild(el("p", "hint", "Nothing on your want list yet.")); card.lastChild.style.marginTop = "12px";
+    want.forEach(function (i) {
+      var r = el("div", "w"), lf = el("div"); lf.appendChild(el("b", null, i.name)); lf.appendChild(el("small", null, [HOBBIES[i.hobby] || "", i.detail || "", i.cond || "", i.notes || ""].filter(Boolean).join(" · ")));
+      var rt = el("div"), fb = el("button", null, "Found it"), eb = el("button", "ghost sm", "Edit"); fb.onclick = function () { foundIt(i); }; eb.style.marginLeft = "6px"; eb.onclick = function () { setTab("inv"); edit(i.id); };
+      rt.appendChild(fb); rt.appendChild(eb); r.appendChild(lf); r.appendChild(rt); card.appendChild(r);
+    });
+    w.appendChild(card);
+  }
   function saveLogs() { try { localStorage.setItem(LK, JSON.stringify(logs)); } catch (e) { notify("Couldn't save the show log to this browser."); } schedule(); }
   function setMode(m, push) {
     mode = m; try { localStorage.setItem(MK, m); } catch (e) {}
     if (push && meta.email) api("/api/prefs", "PUT", { mode: m }).catch(function () {});
-    renderModebar(); renderShows();
+    renderModebar(); renderTabs();
   }
   function renderModebar() {
     var b = $("modebar"); b.textContent = ""; b.appendChild(el("span", null, "I mostly:"));
@@ -957,8 +991,61 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
   }
   function textInput(label, id, type, ph, extra) {
     var d = el("div"), l = el("label", null, label); l.setAttribute("for", id); var i = el("input"); i.id = id; i.type = type || "text"; if (ph) i.placeholder = ph;
-    if (type === "number") { i.min = "0"; i.step = "0.01"; i.inputMode = "decimal"; } i.maxLength = 120; if (extra) Object.keys(extra).forEach(function (k) { i.setAttribute(k, extra[k]); }); d.appendChild(l); d.appendChild(i); return d;
+    if (type === "number") { i.min = "0"; i.step = "0.01"; i.inputMode = "decimal"; } i.maxLength = 120; i.autocomplete = "off"; if (extra) Object.keys(extra).forEach(function (k) { i.setAttribute(k, extra[k]); }); d.appendChild(l); d.appendChild(i); return d;
   }
+
+  /* themed autosuggest: fetch(text) -> Promise<array>; label(x) -> string (or [main, sub]); onPick(x) */
+  function suggest(input, fetchFn, label, onPick) {
+    var wrap = el("div", "sgw"); input.parentNode.insertBefore(wrap, input); wrap.appendChild(input);
+    var ul = el("ul", "sg"); ul.setAttribute("role", "listbox"); ul.hidden = true; wrap.appendChild(ul);
+    input.setAttribute("role", "combobox"); input.setAttribute("aria-autocomplete", "list"); input.setAttribute("aria-expanded", "false");
+    var data = [], act = -1, tmr = null, seq = 0;
+    function close() { ul.hidden = true; input.setAttribute("aria-expanded", "false"); act = -1; }
+    function mark() { Array.prototype.forEach.call(ul.children, function (li, i) { li.classList.toggle("act", i === act); }); }
+    function draw() {
+      ul.textContent = ""; if (!data.length) { close(); return; }
+      data.forEach(function (x, i) { var l = label(x), li = el("li"); li.setAttribute("role", "option"); li.appendChild(el("span", "m", Array.isArray(l) ? l[0] : l)); if (Array.isArray(l) && l[1]) li.appendChild(el("small", null, l[1]));
+        li.onmousedown = function (e) { e.preventDefault(); choose(i); }; ul.appendChild(li); });
+      ul.hidden = false; input.setAttribute("aria-expanded", "true"); act = -1;
+    }
+    function choose(i) { var x = data[i]; close(); onPick(x); }
+    function run() { var my = ++seq; Promise.resolve(fetchFn(input.value.trim())).then(function (r) { if (my !== seq) return; data = r || []; draw(); }).catch(function () { if (my === seq) { data = []; close(); } }); }
+    input.addEventListener("input", function () { clearTimeout(tmr); tmr = setTimeout(run, 220); });
+    input.addEventListener("focus", function () { run(); });
+    input.addEventListener("blur", function () { setTimeout(close, 120); });
+    input.addEventListener("keydown", function (e) {
+      if (ul.hidden) { if (e.key === "ArrowDown") run(); return; }
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); act = (act + (e.key === "ArrowDown" ? 1 : -1) + data.length) % data.length; mark(); }
+      else if (e.key === "Enter" && act >= 0) { e.preventDefault(); choose(act); } else if (e.key === "Escape") { e.stopPropagation(); close(); }
+    });
+    return { refresh: run };
+  }
+
+  /* themed date picker: the input shows a friendly date; .dataset.iso holds YYYY-MM-DD */
+  function datePick(input, startIso) {
+    var wrap = el("div", "sgw"); input.parentNode.insertBefore(wrap, input); wrap.appendChild(input); input.readOnly = true; input.setAttribute("aria-haspopup", "dialog");
+    var pop = el("div", "cal"); pop.hidden = true; pop.setAttribute("role", "dialog"); pop.setAttribute("aria-label", "Choose a date"); wrap.appendChild(pop);
+    var MON = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+    var cur = new Date(); function pad(n) { return (n < 10 ? "0" : "") + n; } function iso(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+    function fromIso(v) { var m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(v || ""); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; }
+    function nice(d) { return d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", year: "numeric" }); }
+    function set(v) { var d = fromIso(v); input.dataset.iso = d ? v : ""; input.value = d ? nice(d) : ""; if (d) cur = new Date(d); }
+    function draw() {
+      pop.textContent = ""; var hd = el("div", "ch"), pv = el("button", "ghost sm", "‹"), nx = el("button", "ghost sm", "›"); pv.type = nx.type = "button"; pv.setAttribute("aria-label", "Previous month"); nx.setAttribute("aria-label", "Next month");
+      pv.onclick = function () { cur = new Date(cur.getFullYear(), cur.getMonth() - 1, 1); draw(); }; nx.onclick = function () { cur = new Date(cur.getFullYear(), cur.getMonth() + 1, 1); draw(); };
+      hd.appendChild(pv); hd.appendChild(el("b", null, MON[cur.getMonth()] + " " + cur.getFullYear())); hd.appendChild(nx); pop.appendChild(hd);
+      var g = el("div", "cg"); ["S", "M", "T", "W", "T", "F", "S"].forEach(function (d) { g.appendChild(el("span", "dw", d)); });
+      var first = new Date(cur.getFullYear(), cur.getMonth(), 1), n = new Date(cur.getFullYear(), cur.getMonth() + 1, 0).getDate(), today = iso(new Date());
+      for (var i = 0; i < first.getDay(); i++) g.appendChild(el("span"));
+      for (var d = 1; d <= n; d++) (function (d) { var dt = new Date(cur.getFullYear(), cur.getMonth(), d), b = el("button", iso(dt) === input.dataset.iso ? "sel" : iso(dt) === today ? "td" : "", String(d)); b.type = "button"; b.onclick = function () { set(iso(dt)); close(); input.dispatchEvent(new Event("change")); }; g.appendChild(b); })(d);
+      pop.appendChild(g); var qr = el("div", "cq"); [["Today", 0], ["Yesterday", -1]].forEach(function (q) { var b = el("button", "ghost sm", q[0]); b.type = "button"; b.onclick = function () { var d = new Date(); d.setDate(d.getDate() + q[1]); set(iso(d)); close(); }; qr.appendChild(b); }); pop.appendChild(qr);
+    }
+    function open() { if (!pop.hidden) return; draw(); pop.hidden = false; } function close() { pop.hidden = true; }
+    input.addEventListener("click", open); input.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " " || e.key === "ArrowDown") { e.preventDefault(); open(); } else if (e.key === "Escape" && !pop.hidden) { e.stopPropagation(); close(); } });
+    document.addEventListener("click", function (e) { if (!wrap.isConnected) return; if (!wrap.contains(e.target)) close(); });
+    set(startIso); return { set: set };
+  }
+
   function showTx(sid) { return logs.filter(function (x) { return x.kind === "tx" && x.show === sid; }).sort(function (a, b) { return (b.t || 0) - (a.t || 0); }); }
   function pnl(s) {
     var sold = 0, basis = 0, bought = 0, n = 0;
@@ -967,7 +1054,13 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
     return { sold: sold, basis: basis, bought: bought, costs: costs, gross: sold - basis, net: sold - basis - costs, n: n };
   }
   function signed(n) { return (n < 0 ? "−" : "") + money(Math.abs(n)); }
+  function undoTx(x) {  // taking a log entry back also puts the collection back the way it was
+    if (x.snap) { var cur = items.filter(function (i) { return i.id === x.snap.id; })[0]; if (cur) cur.qty = (cur.qty || 1) + 1; else items.push(Object.assign({ photos: [] }, x.snap, { photos: [] })); }
+    if (x.addedId) items = items.filter(function (i) { return i.id !== x.addedId; });
+    save();
+  }
   var openShow = null;
+  function switchRow(text, checked) { var rl = el("label", "swr"), sw = el("span", "sw"), cb = el("input"); cb.type = "checkbox"; cb.checked = checked; sw.appendChild(cb); sw.appendChild(el("i")); rl.appendChild(el("span", null, text)); rl.appendChild(sw); rl.style.flex = "1 1 100%"; return { row: rl, box: cb, label: rl.firstChild }; }
   function renderShows() {
     var w = $("shows"); w.textContent = ""; w.hidden = mode !== "seller"; if (mode !== "seller") return;
     var card = el("div", "shows"); card.appendChild(el("h2", null, "Show log"));
@@ -975,7 +1068,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
     var add = el("button", null, "+ New show"); add.type = "button"; add.onclick = function () { newShow(); }; card.appendChild(add);
     logs.filter(function (x) { return x.kind === "show"; }).sort(function (a, b) { return String(b.date || "").localeCompare(String(a.date || "")); }).forEach(function (s) {
       var p = pnl(s), k = s.id.replace(/\W/g, "_"), d = el("details"); if (openShow === s.id) d.open = true; d.ontoggle = function () { if (d.open) openShow = s.id; };
-      var sm = el("summary"), l = el("span", null, s.name); l.appendChild(el("small", null, "  " + (s.date || "")));
+      var sm = el("summary"), l = el("span", null, s.name); l.appendChild(el("small", null, "  " + (s.date || "") + (s.city ? " · " + s.city : "")));
       var net = el("span", "net " + (p.net >= 0 ? "pos" : "neg"), (p.n ? "Net " + signed(p.net) : "No sales yet")); sm.appendChild(l); sm.appendChild(net); d.appendChild(sm);
       var inn = el("div", "in"), sum = el("div", "sum");
       [["Sold", money(p.sold)], ["Cost of items sold", money(p.basis)], ["Table + travel", money(p.costs)], ["Net profit", signed(p.net)], ["Spent buying", money(p.bought)]].forEach(function (x) { var c = el("div"); c.appendChild(el("b", null, x[1])); c.appendChild(el("small", null, x[0])); sum.appendChild(c); });
@@ -983,36 +1076,71 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
       var tx = showTx(s.id); if (!tx.length) inn.appendChild(el("p", "hint", "Nothing logged yet."));
       tx.forEach(function (x) {
         var r = el("div", "tx"), lf = el("span", null, (x.type === "bought" ? "Bought " : x.type === "traded" ? "Traded " : "Sold ") + (x.item || "item")); if (x.type !== "bought" && x.cost) lf.appendChild(el("small", null, "  cost " + money(x.cost)));
+        if (x.snap) lf.appendChild(el("small", null, "  · removed from collection")); if (x.addedId) lf.appendChild(el("small", null, "  · added to collection"));
         var rt = el("span", null, (x.type === "bought" ? "−" : "") + money(x.price)); var rm = el("button", "ghost sm", "×"); rm.type = "button"; rm.setAttribute("aria-label", "Remove this entry"); rm.style.marginLeft = "8px";
-        rm.onclick = function () { logs = logs.filter(function (y) { return y.id !== x.id; }); saveLogs(); renderShows(); }; rt.appendChild(rm); r.appendChild(lf); r.appendChild(rt); inn.appendChild(r);
+        rm.onclick = function () { undoTx(x); logs = logs.filter(function (y) { return y.id !== x.id; }); saveLogs(); render(); renderShows(); }; rt.appendChild(rm); r.appendChild(lf); r.appendChild(rt); inn.appendChild(r);
       });
       var f = el("div", "f"), ty = el("div"), tl = el("label", null, "Type"); tl.setAttribute("for", "ty" + k); var tsel = el("select"); tsel.id = "ty" + k;
-      [["sold", "Sold"], ["traded", "Traded (cash in/out)"], ["bought", "Bought"]].forEach(function (o) { tsel.appendChild(new Option(o[1], o[0])); }); ty.appendChild(tl); ty.appendChild(tsel); f.appendChild(ty);
-      var dl = el("datalist"); dl.id = "dl" + k; items.filter(function (i) { return i.status === "own"; }).forEach(function (i) { dl.appendChild(new Option(i.name)); });
-      var it = textInput("Item", "it" + k, "text", "what changed hands", { list: dl.id }), pr = textInput("Amount ($)", "pr" + k, "number", "0.00"), co = textInput("Your cost ($)", "co" + k, "number", "auto");
-      [it, pr, co].forEach(function (x) { f.appendChild(x); }); inn.appendChild(dl);
-      var itI = it.querySelector("input"), coI = co.querySelector("input");
-      itI.onchange = function () { var m = items.filter(function (i) { return i.name === itI.value; })[0]; if (m && m.paid != null && !coI.value) coI.value = m.paid; };
+      [["sold", "Sold"], ["traded", "Traded (cash in/out)"], ["bought", "Bought"]].forEach(function (o) { tsel.appendChild(new Option(o[1], o[0])); }); ty.appendChild(tl); ty.appendChild(tsel); f.appendChild(ty); skin(tsel);
+      var it = textInput("Item", "it" + k, "text", "start typing: your items show up"), pr = textInput("Amount ($)", "pr" + k, "number", "0.00"), co = textInput("Your cost ($)", "co" + k, "number", "auto");
+      [it, pr, co].forEach(function (x) { f.appendChild(x); });
+      var itI = it.querySelector("input"), coI = co.querySelector("input"), picked = null, sw = switchRow("Take it out of my collection", true); sw.row.hidden = true; f.appendChild(sw.row);
+      function sync() {
+        var t = tsel.value, m = picked || items.filter(function (i) { return i.status === "own" && i.name === itI.value.trim(); })[0] || null;
+        if (t === "bought") { sw.row.hidden = !itI.value.trim(); sw.label.textContent = "Add it to my collection (paid " + "the amount above)"; sw.box.checked = true; }
+        else { sw.row.hidden = !m; sw.label.textContent = m && (m.qty || 1) > 1 ? "Take one out of my collection (" + m.qty + " owned)" : "Take it out of my collection"; if (m) sw.box.checked = true; }
+        co.querySelector("label").textContent = t === "bought" ? "Your cost ($)" : "Your cost ($)"; co.hidden = t === "bought";
+      }
+      suggest(itI, function (q) { q = q.toLowerCase(); return items.filter(function (i) { return i.status === "own" && (!q || i.name.toLowerCase().indexOf(q) >= 0); }).slice(0, 8); },
+        function (i) { return [i.name, [HOBBIES[i.hobby] || "", i.cond || "", i.paid != null ? "paid " + money(i.paid) : ""].filter(Boolean).join(" · ")]; },
+        function (i) { picked = i; itI.value = i.name; if (i.paid != null) coI.value = i.paid; sync(); });
+      itI.addEventListener("input", function () { picked = null; sync(); }); tsel.addEventListener("change", sync);
       var ab = el("button", null, "Log it"); ab.type = "button"; ab.onclick = function () {
-        var name = itI.value.trim(), price = num(pr.querySelector("input").value); if (tsel.value === "traded") { var raw = parseFloat(pr.querySelector("input").value); price = isNaN(raw) ? null : raw; }
+        var name = itI.value.trim(), t = tsel.value, raw = parseFloat(pr.querySelector("input").value), price = t === "traded" ? (isNaN(raw) ? null : raw) : num(pr.querySelector("input").value);
         if (!name || price == null) { notify("Add what it was and the amount."); return; }
-        openShow = s.id; logs.push({ id: "log_tx_" + uid(), kind: "tx", show: s.id, type: tsel.value, item: name.slice(0, 120), price: price, cost: tsel.value === "bought" ? 0 : (num(coI.value) || 0), t: Date.now() }); saveLogs(); renderShows(); };
+        var m = picked || items.filter(function (i) { return i.status === "own" && i.name === name; })[0] || null;
+        var rec = { id: "log_tx_" + uid(), kind: "tx", show: s.id, type: t, item: name.slice(0, 120), price: price, cost: t === "bought" ? 0 : (num(coI.value) || 0), t: Date.now() };
+        if (t !== "bought" && m && sw.box.checked) {
+          rec.snap = { id: m.id, hobby: m.hobby, name: m.name, detail: m.detail || "", cond: m.cond || "", qty: m.qty || 1, paid: m.paid, value: m.value, status: "own", notes: m.notes || "", added: m.added };
+          if ((m.qty || 1) > 1) m.qty -= 1; else items = items.filter(function (i) { return i.id !== m.id; });
+          save();
+        } else if (t === "bought" && sw.box.checked) {
+          var ni = { id: uid(), hobby: SITE_HOBBY[s.site] || "other", name: name.slice(0, 120), detail: "", cond: "", qty: 1, paid: price, value: null, status: "own", notes: "Bought at " + s.name, added: stamp(), photos: [] };
+          items.push(ni); rec.addedId = ni.id; save();
+        }
+        openShow = s.id; logs.push(rec); saveLogs(); render(); renderShows(); };
       f.appendChild(ab); inn.appendChild(f);
       var f2 = el("div", "f"), fe = textInput("Table fee ($)", "fe" + k, "number", "0.00"), tr = textInput("Travel & other ($)", "tr" + k, "number", "0.00"); fe.querySelector("input").value = s.fee || ""; tr.querySelector("input").value = s.travel || "";
       var sv = el("button", "ghost sm", "Save costs"); sv.type = "button"; sv.onclick = function () { s.fee = num(fe.querySelector("input").value) || 0; s.travel = num(tr.querySelector("input").value) || 0; openShow = s.id; saveLogs(); renderShows(); };
-      var rs = el("button", "danger sm", "Delete show"); rs.type = "button"; rs.onclick = function () { ask("Delete \"" + s.name + "\" and everything logged at it?", "Delete", function () { logs = logs.filter(function (y) { return y.id !== s.id && y.show !== s.id; }); saveLogs(); renderShows(); }); };
+      var rs = el("button", "danger sm", "Delete show"); rs.type = "button"; rs.onclick = function () { ask("Delete \"" + s.name + "\" and everything logged at it? Items you took out of your collection stay out.", "Delete", function () { logs = logs.filter(function (y) { return y.id !== s.id && y.show !== s.id; }); saveLogs(); renderShows(); }); };
       f2.appendChild(fe); f2.appendChild(tr); f2.appendChild(sv); f2.appendChild(rs); inn.appendChild(f2); d.appendChild(inn); card.appendChild(d);
     });
     w.appendChild(card);
   }
   function newShow() {
-    var m = el("div", "modal"), box = el("div"), h = el("p", null, "New show"); box.appendChild(h);
-    var n = textInput("Show name", "nsn", "text", "e.g. Rosemont Card Show"), d = textInput("Date", "nsd", "date"); d.querySelector("input").value = new Date().toISOString().slice(0, 10);
-    box.appendChild(n); box.appendChild(el("div")).style.height = "8px"; box.appendChild(d);
+    var m = el("div", "modal"), box = el("div"); box.style.maxWidth = "440px"; box.appendChild(el("p", null, "New show"));
+    var zr = el("div", "zr"), zp = textInput("Near ZIP", "nsz", "text", "60142", { inputmode: "numeric", maxlength: "5" }), rd = textInput("Within (mi)", "nsr", "number", "100"); zr.appendChild(zp); zr.appendChild(rd);
+    var n = textInput("Show name", "nsn", "text", "start typing: shows near you appear"), d = textInput("Date", "nsd", "text", "");
+    box.appendChild(zr); box.appendChild(n); box.appendChild(d); var hint = el("small", "sghint", "Pick a suggestion to fill the name and date, or type your own."); box.appendChild(hint);
+    var zI = zp.querySelector("input"), rI = rd.querySelector("input"), nI = n.querySelector("input"), picked = null;
+    rI.min = "5"; rI.max = "500"; rI.value = "100"; zI.value = localStorage.getItem(ZK) || "";
+    api("/api/prefs", "GET").then(function (p) { if (p.zip && !zI.value) zI.value = p.zip; if (p.radius) rI.value = p.radius; sg.refresh(); }).catch(function () {});
+    var dp = datePick(d.querySelector("input"), new Date().toISOString().slice(0, 10));
+    var sg = suggest(nI, function (q) {
+      var z = zI.value.trim(); if (!/^\d{5}$/.test(z) && !meta.email) { hint.textContent = "Add your ZIP above to see shows near you."; return []; }
+      if (/^\d{5}$/.test(z)) { try { localStorage.setItem(ZK, z); } catch (e) {} }
+      return api("/api/show-suggest?q=" + encodeURIComponent(q) + "&zip=" + encodeURIComponent(z) + "&radius=" + encodeURIComponent(rI.value || 100), "GET").then(function (r) {
+        hint.textContent = r.items.length ? "Pick one to fill in the name and date." : (r.zip ? "No listed shows match. Type your own and we'll use that." : "Add your ZIP above to see shows near you."); return r.items; });
+    }, function (x) { function fd(v) { var m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(v || ""); return m ? new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : v; } var a = fd(x.start_date), b = x.end_date && x.end_date !== x.start_date ? " – " + fd(x.end_date) : ""; return [x.name, a + b + " · " + (x.city || "") + (x.state ? ", " + x.state : "") + (x.distance_mi != null ? " · " + Math.round(x.distance_mi) + " mi" : "") + " · " + (SITE_NAME[x.site] || x.site) + (x.unconfirmed ? " · date unconfirmed" : "")]; },
+      function (x) { picked = x; nI.value = x.name; dp.set(x.start_date); });
+    zI.addEventListener("change", function () { sg.refresh(); }); nI.addEventListener("input", function () { picked = null; });
     var row = el("div", "row"); row.style.marginTop = "14px"; var c = el("button", "ghost", "Cancel"), ok = el("button", null, "Add");
     function close() { m.remove(); } c.onclick = close; m.onclick = function (e) { if (e.target === m) close(); };
-    ok.onclick = function () { var nm = n.querySelector("input").value.trim(); if (!nm) { n.querySelector("input").focus(); return; } var s = { id: "log_show_" + uid(), kind: "show", name: nm.slice(0, 120), date: d.querySelector("input").value || "", fee: 0, travel: 0, t: Date.now() }; logs.push(s); openShow = s.id; saveLogs(); close(); renderShows(); };
-    row.appendChild(c); row.appendChild(ok); box.appendChild(row); m.appendChild(box); document.body.appendChild(m); n.querySelector("input").focus();
+    ok.onclick = function () { var nm = nI.value.trim(); if (!nm) { nI.focus(); return; }
+      var s = { id: "log_show_" + uid(), kind: "show", name: nm.slice(0, 120), date: d.querySelector("input").dataset.iso || "", fee: 0, travel: 0, t: Date.now() };
+      if (picked) { s.site = picked.site; s.ref = picked.id; s.city = [picked.city, picked.state].filter(Boolean).join(", "); }
+      logs.push(s); openShow = s.id; saveLogs(); close(); renderShows(); };
+    row.appendChild(c); row.appendChild(ok); box.appendChild(row); m.appendChild(box); document.body.appendChild(m); nI.focus();
   }
   function foundIt(i) {
     var m = el("div", "modal"), box = el("div"); box.appendChild(el("p", null, "Found “" + i.name + "”. What did you pay?"));
@@ -1026,7 +1154,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
   drawAcct();
   api("/api/me", "GET").then(function (m) { api("/api/prefs", "GET").then(function (p) { if (p.mode && p.mode !== mode) setMode(p.mode, false); }).catch(function () {}); meta.email = m.email; aiOn = !!m.ai; isAdmin = !!m.admin; saveMeta(); drawAcct(); showIdent(); doSync(); }).catch(function (e) { if (e.status === 401 && meta.email) { meta.email = null; saveMeta(); drawAcct(); } });
   ['hobby', 'status', 'fh', 'fs'].forEach(function (id) { skin($(id)); });
-  renderModebar(); renderShows();
+  renderModebar(); renderTabs();
   render();
 })();
 </script>

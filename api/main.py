@@ -880,6 +880,58 @@ def admin_suggestion_set(sid: int, body: SuggestStatus, req: Request, resp: Resp
     return {"ok": True}
 
 
+# ───────────── show suggestions for the show log: search the crawlers near a ZIP as you type ─────────────
+_SS_CACHE: dict = {}
+SS_SITES = ["cardcrawl.cloud", "recordcrawl.cloud", "bladecrawl.cloud", "coincrawl.cloud", "comiccrawl.cloud"]
+
+
+@app.get("/api/show-suggest")
+def show_suggest(req: Request, resp: Response, q: str = "", zip: str = "", radius: int = 100):
+    import concurrent.futures as cf
+    import datetime as dt
+    from urllib.parse import urlencode
+    if limited("ss:" + client_ip(req), 240, 3600):
+        raise HTTPException(429, "Slow down a little")
+    q = re.sub(r"[\x00-\x1f]", " ", q).strip()[:60]
+    radius = max(5, min(int(radius), 500))
+    if not re.fullmatch(r"\d{5}", zip or ""):
+        zip = ""
+        try:
+            with db() as c:
+                zip = (_saved_place(c, current_user(req, resp)["id"])[0]) or ""
+        except HTTPException:
+            pass
+    if not zip:
+        return {"zip": None, "items": []}
+    key = (q.lower(), zip, radius)
+    hit = _SS_CACHE.get(key)
+    if hit and hit[0] > time.time():
+        return {"zip": zip, "items": hit[1]}
+    today = dt.datetime.now(dt.timezone.utc).date()
+    lo, hi = (today - dt.timedelta(days=45)).isoformat(), (today + dt.timedelta(days=120)).isoformat()
+
+    def one(site):
+        qs = {"near": zip, "radius": radius, "when": "all", "sort": "date", "limit": 60}
+        if q:
+            qs["q"] = q
+        try:
+            with urllib.request.urlopen(urllib.request.Request(f"https://{site}/api/search?{urlencode(qs)}", headers={"User-Agent": "collectandcrawl-suggest/1.0"}), timeout=10) as r:
+                return [{"site": site, "id": h["id"], "name": h["name"], "start_date": h["start_date"], "end_date": h.get("end_date"), "city": h.get("city"), "state": h.get("state_abbrev"),
+                         "distance_mi": h.get("distance_mi"), "unconfirmed": h.get("source") == "listing"} for h in json.load(r).get("hits", []) if lo <= str(h.get("start_date")) <= hi]
+        except Exception as e:
+            log.error("show-suggest %s failed: %s", site, type(e).__name__)
+            return []
+    with cf.ThreadPoolExecutor(5) as ex:
+        out = [h for part in ex.map(one, SS_SITES) for h in part]
+    t = today.isoformat()
+    out.sort(key=lambda h: (abs((dt.date.fromisoformat(h["start_date"]) - today).days), h.get("distance_mi") or 0))
+    out = out[:8]
+    if len(_SS_CACHE) > 500:
+        _SS_CACHE.clear()
+    _SS_CACHE[key] = (time.time() + 300, out)
+    return {"zip": zip, "items": out}
+
+
 @app.get("/api/admin/feedback")
 def admin_feedback(req: Request, resp: Response):
     require_admin(req, resp)
