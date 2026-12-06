@@ -140,6 +140,11 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
 .acct .star{padding:8px 10px;border-radius:10px;background:#111827} .acct .star button{padding:5px 10px;font-size:12px}
 .swr{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0;font-size:13.5px;color:#e4e4e7;cursor:pointer}
 .sw{position:relative;width:40px;height:23px;flex:none} .sw input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%;margin:0;z-index:2} .sw i{position:absolute;inset:0;border-radius:99px;background:#3f3f46;transition:background .15s} .sw i::after{content:"";position:absolute;top:3px;left:3px;width:17px;height:17px;border-radius:50%;background:#fff;transition:transform .15s} .sw input:checked+i{background:var(--amber)} .sw input:checked+i::after{transform:translateX(17px);background:#1a1005} .sw input:focus-visible+i{box-shadow:0 0 0 3px #fbbf2440}
+  .modebar{display:flex;align-items:center;gap:10px;margin:0 0 14px;font-size:13.5px;color:#a1a1aa;flex-wrap:wrap} .seg{display:inline-flex;border:1px solid #3f3f46;border-radius:10px;overflow:hidden} .seg button{background:transparent;color:#d4d4d8;border-radius:0;padding:7px 14px;font-weight:600;font-size:13px} .seg button[aria-pressed=true]{background:#fbbf24;color:#1a1005}
+  .shows{background:#111827;border:1px solid #27272a;border-radius:14px;padding:16px;margin-bottom:16px} .shows h2{margin:0 0 4px;font-size:17px} .shows .hint{color:#a1a1aa;font-size:13px;margin:0 0 12px}
+  .shows details{background:#0b0f17;border:1px solid #27272a;border-radius:12px;margin-top:10px} .shows summary{cursor:pointer;padding:12px 14px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-weight:600} .shows summary small{color:#a1a1aa;font-weight:400} .shows .net.pos{color:#86efac} .shows .net.neg{color:#fca5a5}
+  .shows .in{padding:0 14px 14px} .shows .tx{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid #1f2430;font-size:13.5px} .shows .tx small{color:#71717a} .shows .sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:10px 0} .shows .sum div{background:#111827;border-radius:10px;padding:8px 10px} .shows .sum b{display:block;font-size:16px} .shows .sum small{color:#a1a1aa;font-size:11.5px}
+  .shows .f{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin-top:10px} .shows .f>div{flex:1 1 110px} .shows .f label{margin-bottom:3px}
   .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 </style>
 </head>
@@ -152,6 +157,8 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
   <div id="acct" class="acct"></div>
   <div id="acct2" class="acct" hidden></div>
   <div id="remind" hidden></div>
+  <div id="modebar" class="modebar"></div>
+  <div id="shows" hidden></div>
   <div class="stats" id="stats"></div>
   <div id="charts" class="chartbox" hidden></div>
 
@@ -423,6 +430,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
       dl.onclick = function () { ask("Delete \"" + i.name + "\"" + (i.photos.length ? " and its photos" : "") + "?", "Delete", function () {
         i.photos.forEach(function (p) { delPhoto(p).catch(function () {}); delete urlCache[p]; });
         items = items.filter(function (x) { return x.id !== i.id; }); save(); render(); }); };
+      if (i.status === "want") { var fb = el("button", null, "Found it"); fb.style.cssText = "padding:6px 10px;margin-right:6px"; fb.onclick = function () { foundIt(i); }; act.appendChild(fb); }
       act.appendChild(eb); act.appendChild(dl); tr.appendChild(act);
       body.appendChild(tr);
     });
@@ -744,10 +752,18 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
     var out = [], now = Date.now(), seen = {};
     items.forEach(function (i) { seen[i.id] = 1; var h = hash(i); if (meta.h[i.id] !== h) out.push({ id: i.id, updated: now, data: strip(i) }); });
     Object.keys(meta.h).forEach(function (id) { if (!seen[id]) out.push({ id: id, updated: now, deleted: true }); });
+    meta.lh = meta.lh || {}; var lseen = {};
+    logs.forEach(function (x) { lseen[x.id] = 1; var h = JSON.stringify(x); if (meta.lh[x.id] !== h) out.push({ id: x.id, updated: now, data: x }); });
+    Object.keys(meta.lh).forEach(function (id) { if (!lseen[id]) out.push({ id: id, updated: now, deleted: true }); });
     return api("/api/sync", "POST", { since: meta.since, items: out }).then(function (r) {
       var got = {};
       r.items.forEach(function (ri) {
         got[ri.id] = 1;
+        if (ri.id.indexOf("log_") === 0) {
+          if (ri.deleted) { logs = logs.filter(function (x) { return x.id !== ri.id; }); delete meta.lh[ri.id]; return; }
+          if (!ri.data || typeof ri.data !== "object" || (ri.data.kind !== "show" && ri.data.kind !== "tx")) return;
+          var rl = Object.assign({}, ri.data, { id: ri.id }); var at = -1; logs.forEach(function (x, ix) { if (x.id === ri.id) at = ix; }); if (at >= 0) logs[at] = rl; else logs.push(rl); meta.lh[ri.id] = JSON.stringify(rl); return;
+        }
         if (ri.deleted) { items = items.filter(function (x) { return x.id !== ri.id; }); delete meta.h[ri.id]; return; }
         if (!ri.data || typeof ri.data !== "object") return;
         var mine = items.filter(function (x) { return x.id === ri.id; })[0];
@@ -755,10 +771,10 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
         if (mine) items = items.map(function (x) { return x.id === ri.id ? rec : x; }); else items.push(rec);
         meta.h[ri.id] = hash(rec);
       });
-      out.forEach(function (o) { if (got[o.id]) return; if (o.deleted) delete meta.h[o.id]; else { var m = items.filter(function (x) { return x.id === o.id; })[0]; if (m) meta.h[o.id] = hash(m); } });
+      out.forEach(function (o) { if (o.id.indexOf("log_") === 0) { if (!got[o.id]) { if (o.deleted) delete meta.lh[o.id]; else meta.lh[o.id] = JSON.stringify(o.data); } return; } if (got[o.id]) return; if (o.deleted) delete meta.h[o.id]; else { var m = items.filter(function (x) { return x.id === o.id; })[0]; if (m) meta.h[o.id] = hash(m); } });
       meta.since = r.srv; saveMeta();
-      try { localStorage.setItem(KEY, JSON.stringify(items)); } catch (e) {}
-      render(); setSt("Synced " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + "."); return syncPhotos();
+      try { localStorage.setItem(KEY, JSON.stringify(items)); localStorage.setItem(LK, JSON.stringify(logs)); } catch (e) {}
+      render(); renderShows(); setSt("Synced " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + "."); return syncPhotos();
     }).catch(function (e) {
       if (e.status === 401) { meta.email = null; saveMeta(); drawAcct(); setSt("You were signed out. Sign in again to keep syncing."); }
       else setSt("Couldn't sync: " + e.message + ". Your data is safe on this device.");
@@ -922,10 +938,95 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
       });
     }).catch(function () {});
   }
+  /* ---------- buying / selling mode, show log (synced), "found it" ---------- */
+  var LK = "collectandcrawl.logs.v1", MK = "collectandcrawl.mode";
+  var logs = []; try { logs = JSON.parse(localStorage.getItem(LK) || "[]"); } catch (e) { logs = []; } if (!Array.isArray(logs)) logs = [];
+  var mode = localStorage.getItem(MK) === "seller" ? "seller" : "buyer";
+  function saveLogs() { try { localStorage.setItem(LK, JSON.stringify(logs)); } catch (e) { notify("Couldn't save the show log to this browser."); } schedule(); }
+  function setMode(m, push) {
+    mode = m; try { localStorage.setItem(MK, m); } catch (e) {}
+    if (push && meta.email) api("/api/prefs", "PUT", { mode: m }).catch(function () {});
+    renderModebar(); renderShows();
+  }
+  function renderModebar() {
+    var b = $("modebar"); b.textContent = ""; b.appendChild(el("span", null, "I mostly:"));
+    var seg = el("span", "seg"); seg.setAttribute("role", "group"); seg.setAttribute("aria-label", "How you use this page");
+    [["buyer", "Buy & hunt"], ["seller", "Sell at tables"]].forEach(function (x) { var t = el("button", null, x[1]); t.type = "button"; t.setAttribute("aria-pressed", String(mode === x[0])); t.onclick = function () { setMode(x[0], true); }; seg.appendChild(t); });
+    b.appendChild(seg);
+    b.appendChild(el("span", null, mode === "seller" ? "Log what you sell at each show and see what it earned." : "Keep a want list; tap Found it when you buy one."));
+  }
+  function textInput(label, id, type, ph, extra) {
+    var d = el("div"), l = el("label", null, label); l.setAttribute("for", id); var i = el("input"); i.id = id; i.type = type || "text"; if (ph) i.placeholder = ph;
+    if (type === "number") { i.min = "0"; i.step = "0.01"; i.inputMode = "decimal"; } i.maxLength = 120; if (extra) Object.keys(extra).forEach(function (k) { i.setAttribute(k, extra[k]); }); d.appendChild(l); d.appendChild(i); return d;
+  }
+  function showTx(sid) { return logs.filter(function (x) { return x.kind === "tx" && x.show === sid; }).sort(function (a, b) { return (b.t || 0) - (a.t || 0); }); }
+  function pnl(s) {
+    var sold = 0, basis = 0, bought = 0, n = 0;
+    showTx(s.id).forEach(function (x) { if (x.type === "bought") bought += x.price || 0; else { sold += x.price || 0; basis += x.cost || 0; n++; } });
+    var costs = (s.fee || 0) + (s.travel || 0);
+    return { sold: sold, basis: basis, bought: bought, costs: costs, gross: sold - basis, net: sold - basis - costs, n: n };
+  }
+  function signed(n) { return (n < 0 ? "−" : "") + money(Math.abs(n)); }
+  var openShow = null;
+  function renderShows() {
+    var w = $("shows"); w.textContent = ""; w.hidden = mode !== "seller"; if (mode !== "seller") return;
+    var card = el("div", "shows"); card.appendChild(el("h2", null, "Show log"));
+    card.appendChild(el("p", "hint", "Add a show, then log each sale, trade and buy as it happens. Costs come from what you paid for the item. Syncs across your devices when you're signed in."));
+    var add = el("button", null, "+ New show"); add.type = "button"; add.onclick = function () { newShow(); }; card.appendChild(add);
+    logs.filter(function (x) { return x.kind === "show"; }).sort(function (a, b) { return String(b.date || "").localeCompare(String(a.date || "")); }).forEach(function (s) {
+      var p = pnl(s), k = s.id.replace(/\W/g, "_"), d = el("details"); if (openShow === s.id) d.open = true; d.ontoggle = function () { if (d.open) openShow = s.id; };
+      var sm = el("summary"), l = el("span", null, s.name); l.appendChild(el("small", null, "  " + (s.date || "")));
+      var net = el("span", "net " + (p.net >= 0 ? "pos" : "neg"), (p.n ? "Net " + signed(p.net) : "No sales yet")); sm.appendChild(l); sm.appendChild(net); d.appendChild(sm);
+      var inn = el("div", "in"), sum = el("div", "sum");
+      [["Sold", money(p.sold)], ["Cost of items sold", money(p.basis)], ["Table + travel", money(p.costs)], ["Net profit", signed(p.net)], ["Spent buying", money(p.bought)]].forEach(function (x) { var c = el("div"); c.appendChild(el("b", null, x[1])); c.appendChild(el("small", null, x[0])); sum.appendChild(c); });
+      inn.appendChild(sum);
+      var tx = showTx(s.id); if (!tx.length) inn.appendChild(el("p", "hint", "Nothing logged yet."));
+      tx.forEach(function (x) {
+        var r = el("div", "tx"), lf = el("span", null, (x.type === "bought" ? "Bought " : x.type === "traded" ? "Traded " : "Sold ") + (x.item || "item")); if (x.type !== "bought" && x.cost) lf.appendChild(el("small", null, "  cost " + money(x.cost)));
+        var rt = el("span", null, (x.type === "bought" ? "−" : "") + money(x.price)); var rm = el("button", "ghost sm", "×"); rm.type = "button"; rm.setAttribute("aria-label", "Remove this entry"); rm.style.marginLeft = "8px";
+        rm.onclick = function () { logs = logs.filter(function (y) { return y.id !== x.id; }); saveLogs(); renderShows(); }; rt.appendChild(rm); r.appendChild(lf); r.appendChild(rt); inn.appendChild(r);
+      });
+      var f = el("div", "f"), ty = el("div"), tl = el("label", null, "Type"); tl.setAttribute("for", "ty" + k); var tsel = el("select"); tsel.id = "ty" + k;
+      [["sold", "Sold"], ["traded", "Traded (cash in/out)"], ["bought", "Bought"]].forEach(function (o) { tsel.appendChild(new Option(o[1], o[0])); }); ty.appendChild(tl); ty.appendChild(tsel); f.appendChild(ty);
+      var dl = el("datalist"); dl.id = "dl" + k; items.filter(function (i) { return i.status === "own"; }).forEach(function (i) { dl.appendChild(new Option(i.name)); });
+      var it = textInput("Item", "it" + k, "text", "what changed hands", { list: dl.id }), pr = textInput("Amount ($)", "pr" + k, "number", "0.00"), co = textInput("Your cost ($)", "co" + k, "number", "auto");
+      [it, pr, co].forEach(function (x) { f.appendChild(x); }); inn.appendChild(dl);
+      var itI = it.querySelector("input"), coI = co.querySelector("input");
+      itI.onchange = function () { var m = items.filter(function (i) { return i.name === itI.value; })[0]; if (m && m.paid != null && !coI.value) coI.value = m.paid; };
+      var ab = el("button", null, "Log it"); ab.type = "button"; ab.onclick = function () {
+        var name = itI.value.trim(), price = num(pr.querySelector("input").value); if (tsel.value === "traded") { var raw = parseFloat(pr.querySelector("input").value); price = isNaN(raw) ? null : raw; }
+        if (!name || price == null) { notify("Add what it was and the amount."); return; }
+        openShow = s.id; logs.push({ id: "log_tx_" + uid(), kind: "tx", show: s.id, type: tsel.value, item: name.slice(0, 120), price: price, cost: tsel.value === "bought" ? 0 : (num(coI.value) || 0), t: Date.now() }); saveLogs(); renderShows(); };
+      f.appendChild(ab); inn.appendChild(f);
+      var f2 = el("div", "f"), fe = textInput("Table fee ($)", "fe" + k, "number", "0.00"), tr = textInput("Travel & other ($)", "tr" + k, "number", "0.00"); fe.querySelector("input").value = s.fee || ""; tr.querySelector("input").value = s.travel || "";
+      var sv = el("button", "ghost sm", "Save costs"); sv.type = "button"; sv.onclick = function () { s.fee = num(fe.querySelector("input").value) || 0; s.travel = num(tr.querySelector("input").value) || 0; openShow = s.id; saveLogs(); renderShows(); };
+      var rs = el("button", "danger sm", "Delete show"); rs.type = "button"; rs.onclick = function () { ask("Delete \"" + s.name + "\" and everything logged at it?", "Delete", function () { logs = logs.filter(function (y) { return y.id !== s.id && y.show !== s.id; }); saveLogs(); renderShows(); }); };
+      f2.appendChild(fe); f2.appendChild(tr); f2.appendChild(sv); f2.appendChild(rs); inn.appendChild(f2); d.appendChild(inn); card.appendChild(d);
+    });
+    w.appendChild(card);
+  }
+  function newShow() {
+    var m = el("div", "modal"), box = el("div"), h = el("p", null, "New show"); box.appendChild(h);
+    var n = textInput("Show name", "nsn", "text", "e.g. Rosemont Card Show"), d = textInput("Date", "nsd", "date"); d.querySelector("input").value = new Date().toISOString().slice(0, 10);
+    box.appendChild(n); box.appendChild(el("div")).style.height = "8px"; box.appendChild(d);
+    var row = el("div", "row"); row.style.marginTop = "14px"; var c = el("button", "ghost", "Cancel"), ok = el("button", null, "Add");
+    function close() { m.remove(); } c.onclick = close; m.onclick = function (e) { if (e.target === m) close(); };
+    ok.onclick = function () { var nm = n.querySelector("input").value.trim(); if (!nm) { n.querySelector("input").focus(); return; } var s = { id: "log_show_" + uid(), kind: "show", name: nm.slice(0, 120), date: d.querySelector("input").value || "", fee: 0, travel: 0, t: Date.now() }; logs.push(s); openShow = s.id; saveLogs(); close(); renderShows(); };
+    row.appendChild(c); row.appendChild(ok); box.appendChild(row); m.appendChild(box); document.body.appendChild(m); n.querySelector("input").focus();
+  }
+  function foundIt(i) {
+    var m = el("div", "modal"), box = el("div"); box.appendChild(el("p", null, "Found “" + i.name + "”. What did you pay?"));
+    var pr = textInput("Paid ($)", "fip", "number", "0.00"); if (i.paid != null) pr.querySelector("input").value = i.paid; box.appendChild(pr);
+    var row = el("div", "row"); row.style.marginTop = "14px"; var c = el("button", "ghost", "Cancel"), ok = el("button", null, "Move to owned");
+    function close() { m.remove(); } c.onclick = close; m.onclick = function (e) { if (e.target === m) close(); };
+    ok.onclick = function () { var p = num(pr.querySelector("input").value); i.status = "own"; if (p != null) i.paid = p; i.added = stamp(); save(); schedule(); close(); render(); };
+    row.appendChild(c); row.appendChild(ok); box.appendChild(row); m.appendChild(box); document.body.appendChild(m); pr.querySelector("input").focus();
+  }
   var _draw = drawAcct; drawAcct = function () { _draw(); drawSettings(); };
   drawAcct();
-  api("/api/me", "GET").then(function (m) { meta.email = m.email; aiOn = !!m.ai; isAdmin = !!m.admin; saveMeta(); drawAcct(); showIdent(); doSync(); }).catch(function (e) { if (e.status === 401 && meta.email) { meta.email = null; saveMeta(); drawAcct(); } });
+  api("/api/me", "GET").then(function (m) { api("/api/prefs", "GET").then(function (p) { if (p.mode && p.mode !== mode) setMode(p.mode, false); }).catch(function () {}); meta.email = m.email; aiOn = !!m.ai; isAdmin = !!m.admin; saveMeta(); drawAcct(); showIdent(); doSync(); }).catch(function (e) { if (e.status === 401 && meta.email) { meta.email = null; saveMeta(); drawAcct(); } });
   ['hobby', 'status', 'fh', 'fs'].forEach(function (id) { skin($(id)); });
+  renderModebar(); renderShows();
   render();
 })();
 </script>
