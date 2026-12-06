@@ -147,9 +147,9 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
   .shows .f{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin-top:10px} .shows .f>div{flex:1 1 110px} .shows .f label{margin-bottom:3px}
   .calcbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 12px} .calcbar label{display:flex;gap:6px;align-items:center;color:#d4d4dc;font-size:14px} .calcbar input,.calcbar select{width:auto;max-width:130px;padding:8px 10px}
   .calcwrap{overflow-x:auto;margin:0 0 14px;border:1px solid #4d5160;border-radius:12px} table.calc{width:100%;border-collapse:collapse;font-size:14px;min-width:640px} table.calc th,table.calc td{padding:8px 10px;border-top:1px solid #3a3f4d;text-align:left;vertical-align:middle} table.calc thead th{border-top:0;color:#bcbcc6;font-weight:600;white-space:nowrap} table.calc .num{text-align:right;white-space:nowrap} table.calc td small{display:block;color:#9ca3af} table.calc tr.on{background:#ffffff0a} table.calc input[type=number]{width:96px;text-align:right;padding:6px 8px} table.calc input[type=checkbox]{width:18px;height:18px;accent-color:#fbbf24} .sig{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12.5px;font-weight:700;white-space:nowrap} .sig.bring{background:#14532d;color:#bbf7d0} .sig.hold{background:#27272a;color:#d4d4dc} .sig.below{background:#4c1d1d;color:#fecaca}
-  .ins{display:grid;gap:12px;margin:18px 0 0;grid-template-columns:repeat(auto-fit,minmax(300px,1fr))} .insc{border:1px solid #4d5160;border-radius:12px;padding:14px;background:#111827aa} .insc h3{margin:0 0 4px;font-size:16px} .insc .note{margin:0 0 8px} table.calc.mini{min-width:0} .insc .calcwrap{border:0;margin:0}
+  .ins{display:grid;gap:12px;margin:18px 0 0;grid-template-columns:repeat(auto-fit,minmax(340px,1fr))} .insc{border:1px solid #4d5160;border-radius:12px;padding:14px;background:#111827aa} .insc h3{margin:0 0 4px;font-size:16px} .insc .note{margin:0 0 8px} table.calc.mini{min-width:0} .insc .calcwrap{border:0;margin:0}
   .psbg{position:fixed;inset:0;z-index:300;background:rgb(5 8 14 / .75);display:flex;align-items:center;justify-content:center}
-  .psheet{background:#fff;color:#111;border-radius:14px;padding:22px;width:min(520px,94vw);max-height:88vh;overflow:auto} .psheet h2{margin:0 0 12px;color:#111} .pl2{display:flex;justify-content:space-between;gap:14px;padding:10px 0;border-bottom:1px solid #ddd;font-size:18px} .pl2 small{display:block;color:#555;font-size:13px} .pl2 b{white-space:nowrap} .psheet .acts{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap} .psheet .acts button{background:#111;color:#fff;border:1px solid #111} .psheet .acts .ghost{background:#fff;color:#111}
+  .psheet{background:#fff;color:#111;border-radius:14px;padding:22px;width:min(520px,94vw);max-height:88vh;overflow:auto} .insc table.calc.mini th,.insc table.calc.mini td{white-space:normal} .insc table.calc.mini td.num{text-align:right} .insc table.calc.mini td.num:nth-child(2){white-space:nowrap} .psheet h2{margin:0 0 12px;color:#111} .pl2{display:flex;justify-content:space-between;gap:14px;padding:10px 0;border-bottom:1px solid #ddd;font-size:18px} .pl2 small{display:block;color:#555;font-size:13px} .pl2 b{white-space:nowrap} .psheet .acts{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap} .psheet .acts button{background:#111;color:#fff;border:1px solid #111} .psheet .acts .ghost{background:#fff;color:#111}
   @media print{body.printing-sheet > *:not(.psbg){display:none!important} body.printing-sheet .psbg{position:static;background:#fff;display:block} body.printing-sheet .psheet{width:auto;max-height:none;overflow:visible} body.printing-sheet .psheet .acts{display:none}}
   .gain{color:#86efac} .loss{color:#fca5a5}
   .tabs{display:flex;gap:4px;border-bottom:1px solid #27272a;margin:0 0 16px} .tabs button{background:transparent;color:#a1a1aa;border-radius:10px 10px 0 0;padding:10px 18px;font-weight:600;font-size:14.5px;border-bottom:2px solid transparent;margin-bottom:-1px} .tabs button[aria-selected=true]{color:#fbbf24;border-bottom-color:#fbbf24;background:#ffffff08} .tabs button:hover{color:#f4f4f5;filter:none}
@@ -981,12 +981,13 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
   /* Profit calculator: pick owned items, set a sell price, see gain/loss. Nothing here changes your items. */
   var calcSel = {}, calcPrice = {}, calcFee = parseFloat(localStorage.getItem("cc.calc.fee") || "0") || 0;
   var calcTarget = parseFloat(localStorage.getItem("cc.calc.target") || "25") || 0;
-  function signalFor(i) {  // hold-or-sell hint from what you paid vs your own estimate, after fees
-    if (i.paid == null || i.value == null || !(i.paid > 0)) return null;
-    var net = i.value * (1 - calcFee / 100) - i.paid, pct = net / i.paid * 100;
-    if (pct >= calcTarget) return ["bring", "Bring to a show", "Your estimate is " + Math.round(pct) + "% above what you paid, after fees."];
-    if (net < 0) return ["below", "Below cost", "At your estimate you'd lose money after fees. Consider holding."];
-    return ["hold", "Hold", "Up only " + Math.round(pct) + "% after fees, under your " + calcTarget + "% target."];
+  function signalFor(i, price) {  // hold-or-sell hint: your sell price if you've entered one, otherwise your estimate, against what you paid, after fees
+    var p = isNaN(price) ? i.value : price, what = isNaN(price) ? "estimate" : "sell price";
+    if (i.paid == null || p == null || !(i.paid > 0)) return null;
+    var net = p * (1 - calcFee / 100) - i.paid, pct = net / i.paid * 100;
+    if (net < 0) return ["below", "Below cost", "At your " + what + " you'd lose money after fees."];
+    if (pct >= calcTarget) return ["bring", "Worth selling", "Your " + what + " is " + Math.round(pct) + "% above what you paid, after fees."];
+    return ["hold", "Hold", "Your " + what + " is only " + Math.round(pct) + "% above what you paid after fees, under your " + calcTarget + "% target."];
   }
   function daysBetween(iso, ms) { var a = Date.parse(iso); return isNaN(a) ? null : Math.max(0, Math.round((ms - a) / 864e5)); }
   function renderInsights(root, own, selected) {
@@ -1045,7 +1046,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
     var f1 = el("label", null, "Fees (%) "); var fee = el("input"); fee.type = "number"; fee.min = "0"; fee.max = "100"; fee.step = "0.1"; fee.value = calcFee || ""; fee.placeholder = "0"; fee.setAttribute("aria-label", "Fees as a percent of the sale"); fee.title = "Table, platform or payment fees as a percent of the sale price";
     fee.oninput = function () { calcFee = Math.min(100, Math.max(0, parseFloat(fee.value) || 0)); try { localStorage.setItem("cc.calc.fee", String(calcFee)); } catch (e) {} paint(); };
     f1.appendChild(fee); bar.appendChild(f1);
-    var f3 = el("label", null, "Bring-to-show target (%) "); var tg = el("input"); tg.type = "number"; tg.min = "0"; tg.step = "1"; tg.value = calcTarget; tg.setAttribute("aria-label", "Minimum gain over what you paid to flag an item"); tg.title = "Items whose estimate beats what you paid by at least this much (after fees) are flagged Bring to a show";
+    var f3 = el("label", null, "Worth-selling target (%) "); var tg = el("input"); tg.type = "number"; tg.min = "0"; tg.step = "1"; tg.value = calcTarget; tg.setAttribute("aria-label", "Minimum gain over what you paid to flag an item"); tg.title = "Items whose estimate beats what you paid by at least this much (after fees) are flagged Worth selling";
     tg.oninput = function () { calcTarget = Math.max(0, parseFloat(tg.value) || 0); try { localStorage.setItem("cc.calc.target", String(calcTarget)); } catch (e) {} };
     tg.onchange = function () { renderCalc(); }; f3.appendChild(tg); bar.appendChild(f3);
     var f2 = el("label", null, "Set all prices to "); var all = el("input"); all.type = "number"; all.min = "0"; all.step = "0.01"; all.placeholder = "0.00"; all.setAttribute("aria-label", "One price for every ticked item");
@@ -1074,7 +1075,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
       pi.oninput = function () { calcPrice[i.id] = pi.value; if (pi.value !== "" && !calcSel[i.id]) { calcSel[i.id] = true; cb.checked = true; } paint(); };
       tp.appendChild(pi); tr.appendChild(tp);
       var tn = el("td", "num"), tm = el("td", "num"), tbk = el("td", "num"), tsg = el("td"); tr.appendChild(tn); tr.appendChild(tm); tr.appendChild(tbk); tr.appendChild(tsg); cells[i.id] = [tn, tm, tbk, tr];
-      (function () { var sg = signalFor(i); if (sg) { var sp = el("span", "sig " + sg[0], sg[1]); sp.title = sg[2]; tsg.appendChild(sp); } })();
+      cells[i.id].push(tsg);
       body.appendChild(tr);
     });
     tb.appendChild(body); var foot = el("tfoot"); tb.appendChild(foot); wrap.appendChild(tb); root.appendChild(wrap);
@@ -1084,7 +1085,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
       var rev = 0, fees = 0, cost = 0, n = 0, unknown = 0, noPrice = 0, wins = 0, loses = 0, best = null, worst = null;
       own.forEach(function (i) {
         var q = i.qty || 1, c = cells[i.id], p = parseFloat(calcPrice[i.id]), sel = !!calcSel[i.id];
-        c[3].className = sel ? "on" : "";
+        c[3].className = sel ? "on" : ""; c[4].textContent = ""; var sgl = signalFor(i, p); if (sgl) { var sp = el("span", "sig " + sgl[0], sgl[1]); sp.title = sgl[2]; c[4].appendChild(sp); }
         var be = i.paid == null ? null : i.paid / (1 - Math.min(calcFee, 99.9) / 100);
         c[2].textContent = be == null ? "–" : money(Math.round(be * 100) / 100);
         if (isNaN(p) || i.paid == null) { c[0].textContent = "–"; c[0].className = "num"; c[1].textContent = "–"; }
