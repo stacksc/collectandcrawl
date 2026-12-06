@@ -997,10 +997,14 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
     function sg(n) { n = Math.round(n * 100) / 100; return (n > 0 ? "+" : n < 0 ? "−" : "") + money(Math.abs(n)); }
     var shows = logs.filter(function (x) { return x.kind === "show"; }), tx = logs.filter(function (x) { return x.kind === "tx" && x.type !== "bought"; });
     // realized vs unrealized
-    var c1 = card("Realized vs. still in inventory", "Realized comes from your show log. Still in inventory uses your own estimates.");
+    var c1 = card("What you've made vs. what you're holding", "The first line is money you actually made at shows. The second is what your items are worth against what you paid, using your own estimates.");
     var real = 0, soldN = 0; shows.forEach(function (s) { var p = pnl(s); if (p.n) { real += p.net; soldN += p.n; } });
-    var unreal = 0, unN = 0; own.forEach(function (i) { if (i.paid != null && i.value != null) { unreal += (i.value - i.paid) * (i.qty || 1); unN++; } });
-    rowsTable(c1, ["", "Amount", "Based on"], [["Realized profit", sg(real), soldN + " sale" + (soldN === 1 ? "" : "s") + ", after show costs"], ["Unrealized gain (paper)", sg(unreal), unN + " item" + (unN === 1 ? "" : "s") + " with paid and estimate"]]);
+    var paidT = 0, estT = 0, unN = 0; own.forEach(function (i) { if (i.paid != null && i.value != null) { var q = i.qty || 1; paidT += i.paid * q; estT += i.value * q; unN++; } });
+    var unreal = estT - paidT;
+    rowsTable(c1, ["", "Amount", "How it's worked out"], [
+      [soldN ? (real >= 0 ? "Profit from sales" : "Loss from sales") : "Profit from sales", soldN ? sg(real) : "–", soldN ? soldN + " sale" + (soldN === 1 ? "" : "s") + " at shows, minus what you paid and your table and travel costs" : "No sales logged yet"],
+      [unN ? (unreal >= 0 ? "Gain on items you still own" : "Loss on items you still own") : "Items you still own", unN ? sg(unreal) : "–", unN ? "Your estimates (" + money(estT) + ") minus what you paid (" + money(paidT) + ") for " + unN + " item" + (unN === 1 ? "" : "s") + ". Only on paper until you sell." : "Add what you paid and an estimate to see this"]]);
+    [].forEach.call(c1.querySelectorAll("tr"), function (tr) { tr.lastChild.style.textAlign = "left"; tr.lastChild.style.paddingLeft = "14px"; });
     // price sheet
     var c2 = card("Price sheet for your table", "Uses the ticked items and their sell prices.");
     var ps = el("button", null, "Make price sheet"); ps.type = "button"; ps.onclick = function () { priceSheet(selected()); }; c2.appendChild(ps);
