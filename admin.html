@@ -24,6 +24,7 @@
   .empty{color:var(--muted);font-size:14px;padding:6px 0} #msg{color:var(--muted);font-size:15px;padding:30px 0}
   .sk{height:84px;border-radius:14px;background:linear-gradient(90deg,#111827,#182033,#111827);background-size:200% 100%;animation:sh 1.2s infinite} @keyframes sh{to{background-position:-200% 0}}
   @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+  .card table{width:100%;border-collapse:collapse;font-size:14px} .card th,.card td{text-align:right;padding:7px 8px;border-top:1px solid #4d5160} .card th{color:#bcbcc6;font-weight:600;border-top:0} .card th:first-child,.card td:first-child{text-align:left}
 </style>
 <body><div class="wrap">
 <div class="top"><a class="brand" href="/">Collect <span>&amp;</span> Crawl<em>Admin</em></a>
@@ -58,7 +59,13 @@ function overview(d,o){
   var two2=el("div","two");two2.appendChild(chart("Photo identifications","last 14 days",d.ai));
   var s=el("div","card");s.appendChild(el("h2",null,"Services"));
   [["Email (Resend)",d.mail_on],["Photo identify",d.ai_on]].forEach(function(x){var r=el("div","srv");r.appendChild(el("span",null,x[0]));r.appendChild(pill(x[1],x[1]?"on":"off"));s.appendChild(r)});
-  var r=el("div","srv");r.appendChild(el("span",null,"Database size"));r.appendChild(el("b",null,d.db_mb+" MB"));s.appendChild(r);var r2=el("div","srv");r2.appendChild(el("span",null,"Last backup"));r2.appendChild(el("b",null,d.last_backup?new Date(d.last_backup).toLocaleString():"none found"));s.appendChild(r2);two2.appendChild(s);o.appendChild(two2)}
+  var r=el("div","srv");r.appendChild(el("span",null,"Database size"));r.appendChild(el("b",null,d.db_mb+" MB"));s.appendChild(r);var r2=el("div","srv");r2.appendChild(el("span",null,"Last backup"));r2.appendChild(el("b",null,d.last_backup?new Date(d.last_backup).toLocaleString():"none found"));s.appendChild(r2);two2.appendChild(s);o.appendChild(two2);visitors(o)}
+function visitors(o){var c=el("div","card"),h=el("h2",null,"Visitors");h.appendChild(el("small",null,"page loads and approx. unique visitors, last 30 days; bots excluded"));c.appendChild(h);o.appendChild(c);
+  get("/api/admin/hits").then(function(d){var ks=Object.keys(d.sites);if(!ks.length){c.appendChild(el("div","empty",d.on?"Nothing reported yet. Counts arrive every few minutes.":"Visitor counting is off (HIT_KEY not set)."));return}
+    var t=el("table"),hr=el("tr");["Site","Today","Last 7 days","Last 30 days","Unique (30d)"].forEach(function(x){hr.appendChild(el("th",null,x))});t.appendChild(hr);
+    var today=new Date().toISOString().slice(0,10),wk=new Date(Date.now()-6*864e5).toISOString().slice(0,10),tot=[0,0,0,0];
+    ks.sort().forEach(function(k){var v=[0,0,0,0];d.sites[k].forEach(function(r){v[3]+=r.uniques;v[2]+=r.views;if(r.day>=wk)v[1]+=r.views;if(r.day===today)v[0]+=r.views});tot=tot.map(function(x,i){return x+v[i]});var tr=el("tr");tr.appendChild(el("td",null,k));[v[0],v[1],v[2],v[3]].forEach(function(x){tr.appendChild(el("td",null,x))});t.appendChild(tr)});
+    var tr=el("tr");tr.appendChild(el("td",null,"All"));tot.forEach(function(x){tr.appendChild(el("td",null,x))});t.appendChild(tr);c.appendChild(t)}).catch(function(){})}
 function list(sum,items,cls){if(!items||!items.length)return null;var d=el("details"),s=el("summary");s.appendChild(document.createTextNode(sum+" "));s.appendChild(el("span","tag",items.length));d.appendChild(s);var u=el("ul");items.forEach(function(x){u.appendChild(el("li",null,x))});d.appendChild(u);return d}
 function data(f,o){o.textContent="";
   var c=el("div","card"),h=el("h2",null,"Data freshness");h.appendChild(el("small",null,f.ran?"last run "+new Date(f.ran*1000).toLocaleString():"never run"));c.appendChild(h);

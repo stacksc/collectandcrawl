@@ -287,3 +287,18 @@ def test_trip_validation():
         assert c.get("/api/trip?zip=abc&date_from=2027-01-01&date_to=2027-01-05").status_code == 400
         assert c.get("/api/trip?zip=60142&date_from=2027-01-01&date_to=2028-06-01").status_code == 400
         assert c.get("/api/trip?zip=60142&date_from=nope&date_to=2027-01-05").status_code == 400
+
+
+def test_hits_ingest_and_admin(monkeypatch):
+    from api import main as m
+    client = TestClient(m.app)
+    monkeypatch.setattr(m, "HIT_KEY", "k" * 20)
+    body = {"site": "cardcrawl", "day": "2026-12-06", "views": 5, "uniques": 3}
+    assert client.post("/api/hits", json=body).status_code == 403
+    assert client.post("/api/hits", json=body, headers={"x-hit-key": "wrong"}).status_code == 403
+    assert client.post("/api/hits", json={**body, "site": "evil"}, headers={"x-hit-key": "k" * 20}).status_code == 400
+    assert client.post("/api/hits", json=body, headers={"x-hit-key": "k" * 20}).status_code == 200
+    assert client.post("/api/hits", json=body, headers={"x-hit-key": "k" * 20}).status_code == 200
+    with m.db() as c:
+        assert tuple(c.execute("SELECT views, uniques FROM hits WHERE site='cardcrawl'").fetchone()) == (10, 6)
+    assert client.get("/api/admin/hits").status_code in (401, 403)

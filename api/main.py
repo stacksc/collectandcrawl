@@ -105,6 +105,7 @@ CREATE INDEX IF NOT EXISTS meetups_show ON meetups(site, show_id);
 CREATE TABLE IF NOT EXISTS reports (meetup_id INTEGER NOT NULL, reporter INTEGER NOT NULL, created INTEGER NOT NULL, PRIMARY KEY (meetup_id, reporter));
 CREATE TABLE IF NOT EXISTS suggestions (id INTEGER PRIMARY KEY AUTOINCREMENT, created INTEGER NOT NULL, source TEXT NOT NULL DEFAULT '', name TEXT NOT NULL, dates TEXT NOT NULL, place TEXT NOT NULL, link TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '', contact TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'new');
 CREATE TABLE IF NOT EXISTS feedback (id INTEGER PRIMARY KEY AUTOINCREMENT, created INTEGER NOT NULL, source TEXT NOT NULL, message TEXT NOT NULL, contact TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS hits (site TEXT NOT NULL, day TEXT NOT NULL, views INTEGER NOT NULL DEFAULT 0, uniques INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (site, day));
 CREATE TABLE IF NOT EXISTS freshness_runs (id INTEGER PRIMARY KEY AUTOINCREMENT, ran INTEGER NOT NULL, report TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS reminders (user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, enabled INTEGER NOT NULL DEFAULT 0, token TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS reminder_log (user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, key TEXT NOT NULL, sent INTEGER NOT NULL, PRIMARY KEY (user_id, key));
@@ -640,6 +641,43 @@ async def identify(req: Request, resp: Response):
     return {"name": clean("name", 120), "detail": clean("detail", 120), "cond": clean("cond", 40), "notes": clean("notes", 200),
             "hobby": guess.get("hobby") if guess.get("hobby") in hobbies else "other", "confidence": guess.get("confidence") if guess.get("confidence") in ("high", "medium", "low") else "low",
             "remaining": max(0, AI_PER_USER_DAY - used - 1)}
+
+
+# ───────────── visitor counts reported by the crawler sites (daily totals only; no IPs or ids ever reach the hub) ─────────────
+HIT_KEY = os.getenv("HIT_KEY", "")
+HIT_SITES = {"cardcrawl", "recordcrawl", "bladecrawl", "coincrawl", "comiccrawl", "hauntings"}
+
+
+class HitsIn(BaseModel):
+    site: str
+    day: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    views: int = Field(ge=0, le=1_000_000)
+    uniques: int = Field(ge=0, le=1_000_000)
+
+
+@app.post("/api/hits", include_in_schema=False)
+def post_hits(body: HitsIn, req: Request):
+    import hmac
+    if not HIT_KEY or not hmac.compare_digest(req.headers.get("x-hit-key", ""), HIT_KEY):
+        raise HTTPException(403, "No")
+    if body.site not in HIT_SITES:
+        raise HTTPException(400, "Unknown site")
+    with db() as c:
+        c.execute("INSERT INTO hits(site,day,views,uniques) VALUES(?,?,?,?) ON CONFLICT(site,day) DO UPDATE SET views=views+excluded.views, uniques=uniques+excluded.uniques",
+                  (body.site, body.day, body.views, body.uniques))
+        c.execute("DELETE FROM hits WHERE day < date('now','-400 days')")
+    return {"ok": True}
+
+
+@app.get("/api/admin/hits")
+def admin_hits(req: Request, resp: Response):
+    require_admin(req, resp)
+    with db() as c:
+        rows = c.execute("SELECT site, day, views, uniques FROM hits WHERE day >= date('now','-29 days') ORDER BY day").fetchall()
+    sites: dict = {}
+    for r in rows:
+        sites.setdefault(r["site"], []).append({"day": r["day"], "views": r["views"], "uniques": r["uniques"]})
+    return {"sites": sites, "on": bool(HIT_KEY)}
 
 
 # ───────────── owner dashboard: totals only, never individual emails or items ─────────────
