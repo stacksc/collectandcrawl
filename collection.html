@@ -974,10 +974,12 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
   var LK = "collectandcrawl.logs.v1", MK = "collectandcrawl.mode", ZK = "collectandcrawl.zip";
   var logs = []; try { logs = JSON.parse(localStorage.getItem(LK) || "[]"); } catch (e) { logs = []; } if (!Array.isArray(logs)) logs = [];
   var mode = localStorage.getItem(MK) === "seller" ? "seller" : "buyer";
+  var AK = "collectandcrawl.action", action = localStorage.getItem(AK) === "calc" ? "calc" : mode;  // what the "My actions" toggle shows; mode stays buyer/seller for the server
   var SITE_HOBBY = { "cardcrawl.cloud": "cards", "recordcrawl.cloud": "records", "bladecrawl.cloud": "knives", "coincrawl.cloud": "coins", "comiccrawl.cloud": "comics" };
   var SITE_NAME = { "cardcrawl.cloud": "CardCrawl", "recordcrawl.cloud": "RecordCrawl", "bladecrawl.cloud": "BladeCrawl", "coincrawl.cloud": "CoinCrawl", "comiccrawl.cloud": "ComicCrawl" };
 
   var tab = (["work", "calc"].indexOf(localStorage.getItem("collectandcrawl.tab")) >= 0 ? localStorage.getItem("collectandcrawl.tab") : "inv");
+  if (action === "calc" && tab === "work") tab = "calc"; if (action !== "calc" && tab === "calc") tab = "work";
   /* Profit calculator: pick owned items, set a sell price, see gain/loss. Nothing here changes your items. */
   var calcSel = {}, calcPrice = {}, calcFee = parseFloat(localStorage.getItem("cc.calc.fee") || "0") || 0;
   var calcTarget = parseFloat(localStorage.getItem("cc.calc.target") || "25") || 0;
@@ -1117,7 +1119,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
   function setTab(t) { tab = t; try { localStorage.setItem("collectandcrawl.tab", t); } catch (e) {} renderTabs(); }
   function renderTabs() {
     var b = $("tabs"); b.textContent = "";
-    [["inv", "Inventory"], ["work", mode === "seller" ? "Selling" : "Hunting"], ["calc", "Profit calculator"]].forEach(function (x) {
+    [["inv", "Inventory"], action === "calc" ? ["calc", "Profit calculator"] : ["work", mode === "seller" ? "Selling" : "Hunting"]].forEach(function (x) {
       var t = el("button", null, x[1]); t.type = "button"; t.setAttribute("role", "tab"); t.setAttribute("aria-selected", String(tab === x[0])); t.onclick = function () { setTab(x[0]); }; b.appendChild(t); });
     $("pane-inv").hidden = tab !== "inv"; $("pane-work").hidden = tab !== "work"; $("pane-calc").hidden = tab !== "calc"; renderShows(); renderHunt(); if (tab === "calc") renderCalc();
   }
@@ -1135,17 +1137,20 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
     w.appendChild(card); huntWhere(w);
   }
   function saveLogs() { try { localStorage.setItem(LK, JSON.stringify(logs)); } catch (e) { notify("Couldn't save the show log to this browser."); } schedule(); }
-  function setMode(m, push) {
+  function setMode(m, push, keepCalc) {
+    if (m === "calc") { action = "calc"; try { localStorage.setItem(AK, "calc"); } catch (e) {} if (push !== false || tab === "work") tab = "calc"; try { localStorage.setItem("collectandcrawl.tab", tab); } catch (e) {} renderModebar(); renderTabs(); return; }
+    var wasCalc = action === "calc" && !keepCalc;
     mode = m; try { localStorage.setItem(MK, m); } catch (e) {}
     if (push && meta.email) api("/api/prefs", "PUT", { mode: m }).catch(function () {});
+    if (!(keepCalc && action === "calc")) { action = m; try { localStorage.setItem(AK, m); } catch (e) {} if (tab === "calc" || wasCalc) tab = "work"; try { localStorage.setItem("collectandcrawl.tab", tab); } catch (e) {} }
     renderModebar(); renderTabs();
   }
   function renderModebar() {
     var b = $("modebar"); b.textContent = ""; b.appendChild(el("span", null, "My actions:"));
     var seg = el("span", "seg"); seg.setAttribute("role", "group"); seg.setAttribute("aria-label", "How you use this page");
-    [["buyer", "Buy & hunt"], ["seller", "Sell at tables"]].forEach(function (x) { var t = el("button", null, x[1]); t.type = "button"; t.setAttribute("aria-pressed", String(mode === x[0])); t.onclick = function () { setMode(x[0], true); }; seg.appendChild(t); });
+    [["buyer", "Buy & hunt"], ["seller", "Sell at tables"], ["calc", "Profit calculator"]].forEach(function (x) { var t = el("button", null, x[1]); t.type = "button"; t.setAttribute("aria-pressed", String(action === x[0])); t.onclick = function () { setMode(x[0], true); }; seg.appendChild(t); });
     b.appendChild(seg);
-    b.appendChild(el("span", null, (mode === "seller" ? "Log what you sell at each show and see what it earned." : "Keep a want list; tap Found it when you buy one.") + " This changes what the Selling tab shows."));
+    b.appendChild(el("span", null, action === "calc" ? "Try prices on what you own and see what you'd make. Nothing here changes your items." : action === "seller" ? "Log what you sell at each show and see what it earned." : "Keep a want list; tap Found it when you buy one."));
   }
   function textInput(label, id, type, ph, extra) {
     var d = el("div"), l = el("label", null, label); l.setAttribute("for", id); var i = el("input"); i.id = id; i.type = type || "text"; if (ph) i.placeholder = ph;
@@ -1366,7 +1371,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
   }
   var _draw = drawAcct; drawAcct = function () { _draw(); drawSettings(); };
   drawAcct();
-  api("/api/me", "GET").then(function (m) { api("/api/prefs", "GET").then(function (p) { if (p.mode && p.mode !== mode) setMode(p.mode, false); }).catch(function () {}); meta.email = m.email; aiOn = !!m.ai; isAdmin = !!m.admin; saveMeta(); drawAcct(); showIdent(); doSync(); }).catch(function (e) { if (e.status === 401 && meta.email) { meta.email = null; saveMeta(); drawAcct(); } });
+  api("/api/me", "GET").then(function (m) { api("/api/prefs", "GET").then(function (p) { if (p.mode && p.mode !== mode) setMode(p.mode, false, true); }).catch(function () {}); meta.email = m.email; aiOn = !!m.ai; isAdmin = !!m.admin; saveMeta(); drawAcct(); showIdent(); doSync(); }).catch(function (e) { if (e.status === 401 && meta.email) { meta.email = null; saveMeta(); drawAcct(); } });
   ['hobby', 'status', 'fh', 'fs'].forEach(function (id) { skin($(id)); });
   renderModebar(); renderTabs();
   render();
