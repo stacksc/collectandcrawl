@@ -886,7 +886,7 @@ SS_SITES = ["cardcrawl.cloud", "recordcrawl.cloud", "bladecrawl.cloud", "coincra
 
 
 @app.get("/api/show-suggest")
-def show_suggest(req: Request, resp: Response, q: str = "", zip: str = "", radius: int = 100):
+def show_suggest(req: Request, resp: Response, q: str = "", zip: str = "", radius: int = 100, upcoming: int = 0):
     import concurrent.futures as cf
     import datetime as dt
     from urllib.parse import urlencode
@@ -903,12 +903,12 @@ def show_suggest(req: Request, resp: Response, q: str = "", zip: str = "", radiu
             pass
     if not zip:
         return {"zip": None, "items": []}
-    key = (q.lower(), zip, radius)
+    key = (q.lower(), zip, radius, int(bool(upcoming)))
     hit = _SS_CACHE.get(key)
     if hit and hit[0] > time.time():
         return {"zip": zip, "items": hit[1]}
     today = dt.datetime.now(dt.timezone.utc).date()
-    lo, hi = (today - dt.timedelta(days=45)).isoformat(), (today + dt.timedelta(days=120)).isoformat()
+    lo, hi = (today if upcoming else today - dt.timedelta(days=45)).isoformat(), (today + dt.timedelta(days=(180 if upcoming else 120))).isoformat()
 
     def one(site):
         qs = {"near": zip, "radius": radius, "when": "all", "sort": "date", "limit": 60}
@@ -925,7 +925,7 @@ def show_suggest(req: Request, resp: Response, q: str = "", zip: str = "", radiu
         out = [h for part in ex.map(one, SS_SITES) for h in part]
     t = today.isoformat()
     out.sort(key=lambda h: (abs((dt.date.fromisoformat(h["start_date"]) - today).days), h.get("distance_mi") or 0))
-    out = out[:8]
+    out = out[:(20 if upcoming else 8)]
     if len(_SS_CACHE) > 500:
         _SS_CACHE.clear()
     _SS_CACHE[key] = (time.time() + 300, out)

@@ -147,6 +147,9 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
   .shows .f{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin-top:10px} .shows .f>div{flex:1 1 110px} .shows .f label{margin-bottom:3px}
   .tabs{display:flex;gap:4px;border-bottom:1px solid #27272a;margin:0 0 16px} .tabs button{background:transparent;color:#a1a1aa;border-radius:10px 10px 0 0;padding:10px 18px;font-weight:600;font-size:14.5px;border-bottom:2px solid transparent;margin-bottom:-1px} .tabs button[aria-selected=true]{color:#fbbf24;border-bottom-color:#fbbf24;background:#ffffff08} .tabs button:hover{color:#f4f4f5;filter:none}
   .hunt{background:#111827;border:1px solid #27272a;border-radius:14px;padding:16px;margin-bottom:16px} .hunt h2{margin:0 0 4px;font-size:17px} .hunt .hint{color:#a1a1aa;font-size:13px;margin:0 0 12px} .hunt .w{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:10px 0;border-top:1px solid #1f2430;flex-wrap:wrap} .hunt .w small{display:block;color:#a1a1aa;font-size:12.5px}
+  .bring{background:#111827;border-radius:10px;padding:10px 12px;margin:10px 0} .bring .bt{display:flex;align-items:center;gap:10px;flex-wrap:wrap} .bring .bt small{color:#bcbcc6;flex:1} .chips2{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px} .bc{background:#1f2937;border:1px solid #4d5160;border-radius:99px;padding:3px 10px;font-size:12.5px} .bc.done{opacity:.6;text-decoration:line-through}
+  .pl{max-height:300px;overflow:auto;border:1px solid #4d5160;border-radius:10px;padding:4px} .pr{display:flex;align-items:center;gap:10px;padding:7px 8px;border-radius:7px;cursor:pointer;margin:0;color:#f4f4f5;font-size:14px} .pr:hover{background:#262d3d} .pr input{width:auto;flex:none} .pr small{display:block;color:#bcbcc6;font-size:12px}
+  .where{margin-top:16px;background:#111827;border:1px solid #27272a;border-radius:14px;padding:16px} .where .hint{color:#bcbcc6;font-size:13px;margin:0} .where h2{margin:0 0 4px;font-size:17px} .where .w{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid #1f2430} .where .w small{display:block;color:#bcbcc6;font-size:12.5px} .where .mt{text-align:right;max-width:45%} .where .mt b{color:#fbbf24;font-size:13.5px}
   .sgw{position:relative} .sg{position:absolute;z-index:60;left:0;right:0;top:calc(100% + 6px);margin:0;padding:5px;list-style:none;max-height:280px;overflow:auto;background:#141a26;border:1px solid #3f3f46;border-radius:10px;box-shadow:0 14px 34px rgb(0 0 0 / .55);scrollbar-width:thin}
   .sg li{padding:8px 10px;border-radius:7px;cursor:pointer;display:grid;gap:2px} .sg li .m{font-weight:600;color:#f4f4f5} .sg li small{color:#a1a1aa;font-size:12px} .sg li:hover,.sg li.act{background:#262d3d}
   .cal{position:absolute;z-index:70;left:0;top:calc(100% + 6px);width:292px;max-width:92vw;background:#141a26;border:1px solid #3f3f46;border-radius:12px;padding:10px;box-shadow:0 14px 34px rgb(0 0 0 / .55)} .cal .ch{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px} .cal .ch b{font-size:14px}
@@ -778,7 +781,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
         got[ri.id] = 1;
         if (ri.id.indexOf("log_") === 0) {
           if (ri.deleted) { logs = logs.filter(function (x) { return x.id !== ri.id; }); delete meta.lh[ri.id]; return; }
-          if (!ri.data || typeof ri.data !== "object" || (ri.data.kind !== "show" && ri.data.kind !== "tx")) return;
+          if (!ri.data || typeof ri.data !== "object" || (ri.data.kind !== "show" && ri.data.kind !== "tx" && ri.data.kind !== "bring")) return;
           var rl = Object.assign({}, ri.data, { id: ri.id }); var at = -1; logs.forEach(function (x, ix) { if (x.id === ri.id) at = ix; }); if (at >= 0) logs[at] = rl; else logs.push(rl); meta.lh[ri.id] = JSON.stringify(rl); return;
         }
         if (ri.deleted) { items = items.filter(function (x) { return x.id !== ri.id; }); delete meta.h[ri.id]; return; }
@@ -971,7 +974,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
     $("pane-inv").hidden = tab !== "inv"; $("pane-work").hidden = tab !== "work"; renderShows(); renderHunt();
   }
   function renderHunt() {
-    var w = $("hunt"); w.textContent = ""; w.hidden = mode !== "buyer"; if (mode !== "buyer") return;
+    var w = $("hunt"); w.textContent = ""; w.hidden = mode !== "buyer"; if (mode !== "buyer" || tab !== "work") return;
     var card = el("div", "hunt"); card.appendChild(el("h2", null, "Want list")); card.appendChild(el("p", "hint", "What you're hunting for. When you find one at a show, tap Found it and enter what you paid."));
     var add = el("button", null, "+ Add something you're hunting"); add.type = "button"; add.onclick = function () { editFrom = "work"; setTab("inv"); $("status").value = "want"; $("cancel").textContent = "Cancel"; $("cancel").hidden = false; $("name").focus(); window.scrollTo({ top: $("f").offsetTop - 20, behavior: "smooth" }); }; card.appendChild(add);
     var want = items.filter(function (i) { return i.status === "want"; }).sort(function (a, b) { return a.name.localeCompare(b.name); });
@@ -981,7 +984,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
       var rt = el("div"), fb = el("button", null, "Found it"), eb = el("button", "ghost sm", "Edit"); fb.onclick = function () { foundIt(i); }; eb.style.marginLeft = "6px"; eb.onclick = function () { editFrom = "work"; setTab("inv"); edit(i.id); };
       rt.appendChild(fb); rt.appendChild(eb); r.appendChild(lf); r.appendChild(rt); card.appendChild(r);
     });
-    w.appendChild(card);
+    w.appendChild(card); huntWhere(w);
   }
   function saveLogs() { try { localStorage.setItem(LK, JSON.stringify(logs)); } catch (e) { notify("Couldn't save the show log to this browser."); } schedule(); }
   function setMode(m, push) {
@@ -1080,6 +1083,13 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
       var inn = el("div", "in"), sum = el("div", "sum");
       [["Sold", money(p.sold)], ["Cost of items sold", money(p.basis)], ["Table + travel", money(p.costs)], ["Net profit", signed(p.net)], ["Spent buying", money(p.bought)]].forEach(function (x) { var c = el("div"); c.appendChild(el("b", null, x[1])); c.appendChild(el("small", null, x[0])); sum.appendChild(c); });
       inn.appendChild(sum);
+      var br = logs.filter(function (x) { return x.kind === "bring" && x.show === s.id; }), soldIds = {}, soldNames = {};
+      showTx(s.id).forEach(function (x) { if (x.type !== "bought") { if (x.snap) soldIds[x.snap.id] = 1; soldNames[(x.item || "").toLowerCase()] = 1; } });
+      var bh = el("div", "bring"), bv = br.reduce(function (n, x) { return n + ((x.item && x.item.value) || 0); }, 0), bs = br.filter(function (x) { return soldIds[x.item.id] || soldNames[(x.item.name || "").toLowerCase()]; }).length;
+      var bt = el("div", "bt"); bt.appendChild(el("b", null, "Bring list")); bt.appendChild(el("small", null, br.length ? br.length + " item" + (br.length === 1 ? "" : "s") + " · est. " + money(bv) + (bs ? " · " + bs + " sold" : "") : "Pick what you're taking to this show."));
+      var pb = el("button", "ghost sm", br.length ? "Edit list" : "Pick items"); pb.type = "button"; pb.onclick = function () { pickBring(s); }; bt.appendChild(pb); bh.appendChild(bt);
+      if (br.length) { var chips = el("div", "chips2"); br.forEach(function (x) { var sold = soldIds[x.item.id] || soldNames[(x.item.name || "").toLowerCase()]; chips.appendChild(el("span", "bc" + (sold ? " done" : ""), (sold ? "✓ " : "") + x.item.name)); }); bh.appendChild(chips); }
+      inn.appendChild(bh);
       var tx = showTx(s.id); if (!tx.length) inn.appendChild(el("p", "hint", "Nothing logged yet."));
       tx.forEach(function (x) {
         var r = el("div", "tx"), lf = el("span", null, (x.type === "bought" ? "Bought " : x.type === "traded" ? "Traded " : "Sold ") + (x.item || "item")); if (x.type !== "bought" && x.cost) lf.appendChild(el("small", null, "  cost " + money(x.cost)));
@@ -1098,8 +1108,8 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
         else { sw.row.hidden = !m; sw.label.textContent = m && (m.qty || 1) > 1 ? "Take one out of my collection (" + m.qty + " owned)" : "Take it out of my collection"; if (m) sw.box.checked = true; }
         co.querySelector("label").textContent = t === "bought" ? "Your cost ($)" : "Your cost ($)"; co.hidden = t === "bought";
       }
-      suggest(itI, function (q) { q = q.toLowerCase(); return items.filter(function (i) { return i.status === "own" && (!q || i.name.toLowerCase().indexOf(q) >= 0); }).slice(0, 8); },
-        function (i) { return [i.name, [HOBBIES[i.hobby] || "", i.cond || "", i.paid != null ? "paid " + money(i.paid) : ""].filter(Boolean).join(" · ")]; },
+      suggest(itI, function (q) { q = q.toLowerCase(); var inB = {}; logs.forEach(function (x) { if (x.kind === "bring" && x.show === s.id) inB[x.item.id] = 1; }); return items.filter(function (i) { return i.status === "own" && (!q || i.name.toLowerCase().indexOf(q) >= 0); }).sort(function (a, b) { return (inB[b.id] ? 1 : 0) - (inB[a.id] ? 1 : 0); }).slice(0, 8).map(function (i) { return Object.assign({ _b: !!inB[i.id] }, i); }); },
+        function (i) { return [i.name, [i._b ? "bringing" : "", HOBBIES[i.hobby] || "", i.cond || "", i.paid != null ? "paid " + money(i.paid) : ""].filter(Boolean).join(" · ")]; },
         function (i) { picked = i; itI.value = i.name; if (i.paid != null) coI.value = i.paid; sync(); });
       itI.addEventListener("input", function () { picked = null; sync(); }); tsel.addEventListener("change", sync);
       var ab = el("button", null, "Log it"); ab.type = "button"; ab.onclick = function () {
@@ -1123,6 +1133,55 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
       f2.appendChild(fe); f2.appendChild(tr); f2.appendChild(sv); f2.appendChild(rs); inn.appendChild(f2); d.appendChild(inn); card.appendChild(d);
     });
     w.appendChild(card);
+  }
+  function pickBring(s) {
+    var m = el("div", "modal"), box = el("div"); box.style.maxWidth = "480px"; box.appendChild(el("p", null, "What are you bringing to " + s.name + "?"));
+    var have = {}; logs.forEach(function (x) { if (x.kind === "bring" && x.show === s.id) have[x.item.id] = x; });
+    var q = el("input"); q.placeholder = "Search your items"; q.setAttribute("aria-label", "Search your items"); q.autocomplete = "off"; box.appendChild(q);
+    var mine = items.filter(function (i) { return i.status === "own"; }).sort(function (a, b) { return a.name.localeCompare(b.name); }), chosen = {}; mine.forEach(function (i) { if (have[i.id]) chosen[i.id] = 1; });
+    var hob = SITE_HOBBY[s.site], tools = el("div", "row"); tools.style.margin = "8px 0";
+    if (hob && mine.some(function (i) { return i.hobby === hob; })) { var ah = el("button", "ghost sm", "Select all " + (HOBBIES[hob] || hob)); ah.type = "button"; ah.onclick = function () { mine.forEach(function (i) { if (i.hobby === hob) chosen[i.id] = 1; }); draw(); }; tools.appendChild(ah); }
+    var cl = el("button", "ghost sm", "Clear"); cl.type = "button"; cl.onclick = function () { chosen = {}; draw(); }; tools.appendChild(cl); box.appendChild(tools);
+    var list = el("div", "pl"); box.appendChild(list); var cnt = el("small", "sghint");
+    function draw() {
+      list.textContent = ""; var t = q.value.trim().toLowerCase(), n = 0;
+      mine.forEach(function (i) { if (t && i.name.toLowerCase().indexOf(t) < 0) return; var r = el("label", "pr"), cb = el("input"); cb.type = "checkbox"; cb.checked = !!chosen[i.id]; cb.onchange = function () { if (cb.checked) chosen[i.id] = 1; else delete chosen[i.id]; upd(); };
+        r.appendChild(cb); var tx = el("span"); tx.appendChild(el("b", null, i.name)); tx.appendChild(el("small", null, [HOBBIES[i.hobby] || "", i.cond || "", i.value != null ? "est. " + money(i.value) : ""].filter(Boolean).join(" · "))); r.appendChild(tx); list.appendChild(r); n++; });
+      if (!n) list.appendChild(el("p", "hint", mine.length ? "No items match." : "Add items to your inventory first."));
+      upd();
+    }
+    function upd() { cnt.textContent = Object.keys(chosen).length + " selected"; }
+    q.oninput = draw; box.appendChild(cnt);
+    var row = el("div", "row"); row.style.marginTop = "12px"; var c = el("button", "ghost", "Cancel"), ok = el("button", null, "Save list");
+    function close() { m.remove(); } c.onclick = close; m.onclick = function (e) { if (e.target === m) close(); };
+    ok.onclick = function () {
+      logs = logs.filter(function (x) { return !(x.kind === "bring" && x.show === s.id && !chosen[x.item.id]); });
+      mine.forEach(function (i) { if (chosen[i.id] && !have[i.id]) logs.push({ id: "log_br_" + uid(), kind: "bring", show: s.id, item: { id: i.id, name: i.name.slice(0, 100), value: i.value == null ? null : i.value }, t: Date.now() }); });
+      openShow = s.id; saveLogs(); close(); renderShows(); };
+    row.appendChild(c); row.appendChild(ok); box.appendChild(row); m.appendChild(box); document.body.appendChild(m); draw(); q.focus();
+  }
+  function niceDate(v) { var m = /^(\d{4})-(\d\d)-(\d\d)/.exec(v || ""); return m ? new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", year: "numeric" }) : v; }
+  var huntSeq = 0, huntCache = { t: 0, p: null };
+  function huntWhere(card) {
+    var want = items.filter(function (i) { return i.status === "want"; }); if (!want.length) return;
+    var byHobby = {}; want.forEach(function (i) { (byHobby[i.hobby] = byHobby[i.hobby] || []).push(i); });
+    var box = el("div", "where"); box.appendChild(el("h2", null, "Shows to hit")); var body = el("div"); box.appendChild(body); body.appendChild(el("p", "hint", "Looking for matches…")); card.appendChild(box);
+    var my = ++huntSeq, todayIso = new Date().toISOString().slice(0, 10);
+    if (!huntCache.p || Date.now() - huntCache.t > 60000) {
+      huntCache.t = Date.now();
+      huntCache.p = Promise.all([
+        meta.email ? api("/api/stars", "GET").then(function (d) { return d.stars.filter(function (x) { return String(x.date || "") >= todayIso; }).map(function (x) { return { site: x.site, name: x.name, date: String(x.date).slice(0, 10), place: x.place, star: true }; }); }).catch(function () { return []; }) : [],
+        api("/api/show-suggest?upcoming=1&q=&zip=" + encodeURIComponent(localStorage.getItem(ZK) || "") + "&radius=100", "GET").then(function (r) { return r.items.map(function (x) { return { site: x.site, name: x.name, date: x.start_date, place: [x.city, x.state].filter(Boolean).join(", "), dist: x.distance_mi, unconfirmed: x.unconfirmed }; }); }).catch(function () { return []; })]);
+    }
+    huntCache.p.then(function (r) {
+      if (my !== huntSeq) return; body.textContent = "";
+      var seen = {}, all = r[0].concat(r[1]).filter(function (x) { var k = x.name + x.date; if (seen[k]) return false; seen[k] = 1; return true; });
+      var rows = all.map(function (x) { var h = SITE_HOBBY[x.site], ms = h ? (byHobby[h] || []) : []; return { x: x, ms: ms }; }).filter(function (o) { return o.ms.length; }).sort(function (a, b) { return String(a.x.date).localeCompare(String(b.x.date)); }).slice(0, 8);
+      if (!rows.length) { body.appendChild(el("p", "hint", meta.email || localStorage.getItem(ZK) ? "No upcoming starred or nearby shows match your want list yet." : "Star shows on a crawler, or add your ZIP in Settings, to see which shows could have your wants.")); return; }
+      rows.forEach(function (o) { var d = el("div", "w"), lf = el("div"); lf.appendChild(el("b", null, (o.x.star ? "★ " : "") + o.x.name));
+        lf.appendChild(el("small", null, [niceDate(o.x.date), o.x.place, o.x.dist != null ? Math.round(o.x.dist) + " mi" : "", SITE_NAME[o.x.site] || "", o.x.unconfirmed ? "date unconfirmed" : ""].filter(Boolean).join(" · ")));
+        var rt = el("div", "mt"); rt.appendChild(el("b", null, o.ms.length + " on your want list")); rt.appendChild(el("small", null, o.ms.slice(0, 3).map(function (i) { return i.name; }).join(", ") + (o.ms.length > 3 ? "…" : ""))); d.appendChild(lf); d.appendChild(rt); body.appendChild(d); });
+    });
   }
   function newShow() {
     var m = el("div", "modal"), box = el("div"); box.style.maxWidth = "440px"; box.appendChild(el("p", null, "New show"));
