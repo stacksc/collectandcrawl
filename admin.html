@@ -58,7 +58,7 @@ function overview(d,o){
   var two2=el("div","two");two2.appendChild(chart("Photo identifications","last 14 days",d.ai));
   var s=el("div","card");s.appendChild(el("h2",null,"Services"));
   [["Email (Resend)",d.mail_on],["Photo identify",d.ai_on]].forEach(function(x){var r=el("div","srv");r.appendChild(el("span",null,x[0]));r.appendChild(pill(x[1],x[1]?"on":"off"));s.appendChild(r)});
-  var r=el("div","srv");r.appendChild(el("span",null,"Database size"));r.appendChild(el("b",null,d.db_mb+" MB"));s.appendChild(r);two2.appendChild(s);o.appendChild(two2)}
+  var r=el("div","srv");r.appendChild(el("span",null,"Database size"));r.appendChild(el("b",null,d.db_mb+" MB"));s.appendChild(r);var r2=el("div","srv");r2.appendChild(el("span",null,"Last backup"));r2.appendChild(el("b",null,d.last_backup?new Date(d.last_backup).toLocaleString():"none found"));s.appendChild(r2);two2.appendChild(s);o.appendChild(two2)}
 function list(sum,items,cls){if(!items||!items.length)return null;var d=el("details"),s=el("summary");s.appendChild(document.createTextNode(sum+" "));s.appendChild(el("span","tag",items.length));d.appendChild(s);var u=el("ul");items.forEach(function(x){u.appendChild(el("li",null,x))});d.appendChild(u);return d}
 function data(f,o){o.textContent="";
   var c=el("div","card"),h=el("h2",null,"Data freshness");h.appendChild(el("small",null,f.ran?"last run "+new Date(f.ran*1000).toLocaleString():"never run"));c.appendChild(h);
