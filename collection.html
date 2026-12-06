@@ -224,7 +224,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
   try { items = JSON.parse(localStorage.getItem(KEY) || "[]"); } catch (e) { items = []; }
   if (!Array.isArray(items)) items = [];
   items.forEach(function (i) { if (!Array.isArray(i.photos)) i.photos = []; });
-  var editing = null;
+  var editing = null, editFrom = null;
   var staged = [];          // photos on the form: { id, blob, url, isNew }
   var removedStaged = [];   // ids of existing photos removed while editing
   var $ = function (id) { return document.getElementById(id); };
@@ -468,8 +468,8 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
     $("save").textContent = "Save changes"; $("cancel").hidden = false; $("name").focus(); window.scrollTo({ top: 0, behavior: "smooth" });
   }
   var flashT; function flash(t) { var f = $("flash"); f.textContent = t; clearTimeout(flashT); flashT = setTimeout(function () { f.textContent = ""; }, 4000); }
-  function resetForm() { editing = null; staged = []; removedStaged = []; $("f").reset(); $("qty").value = 1; $("save").textContent = "Add to collection"; $("cancel").hidden = true; renderStaged(); }
-  $("cancel").onclick = resetForm;
+  function resetForm() { var back = editFrom; editFrom = null; editing = null; staged = []; removedStaged = []; $("f").reset(); $("qty").value = 1; $("save").textContent = "Add to collection"; $("cancel").hidden = true; renderStaged(); if (back === "work" && typeof setTab === "function") setTab("work"); }
+  $("cancel").onclick = function () { resetForm(); flash("Cancelled."); };
 
   $("f").onsubmit = function (e) {
     e.preventDefault();
@@ -966,12 +966,12 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
   function renderHunt() {
     var w = $("hunt"); w.textContent = ""; w.hidden = mode !== "buyer"; if (mode !== "buyer") return;
     var card = el("div", "hunt"); card.appendChild(el("h2", null, "Want list")); card.appendChild(el("p", "hint", "What you're hunting for. When you find one at a show, tap Found it and enter what you paid."));
-    var add = el("button", null, "+ Add something you're hunting"); add.type = "button"; add.onclick = function () { setTab("inv"); $("status").value = "want"; $("name").focus(); window.scrollTo({ top: $("f").offsetTop - 20, behavior: "smooth" }); }; card.appendChild(add);
+    var add = el("button", null, "+ Add something you're hunting"); add.type = "button"; add.onclick = function () { editFrom = "work"; setTab("inv"); $("status").value = "want"; $("cancel").hidden = false; $("name").focus(); window.scrollTo({ top: $("f").offsetTop - 20, behavior: "smooth" }); }; card.appendChild(add);
     var want = items.filter(function (i) { return i.status === "want"; }).sort(function (a, b) { return a.name.localeCompare(b.name); });
     if (!want.length) card.appendChild(el("p", "hint", "Nothing on your want list yet.")); card.lastChild.style.marginTop = "12px";
     want.forEach(function (i) {
       var r = el("div", "w"), lf = el("div"); lf.appendChild(el("b", null, i.name)); lf.appendChild(el("small", null, [HOBBIES[i.hobby] || "", i.detail || "", i.cond || "", i.notes || ""].filter(Boolean).join(" · ")));
-      var rt = el("div"), fb = el("button", null, "Found it"), eb = el("button", "ghost sm", "Edit"); fb.onclick = function () { foundIt(i); }; eb.style.marginLeft = "6px"; eb.onclick = function () { setTab("inv"); edit(i.id); };
+      var rt = el("div"), fb = el("button", null, "Found it"), eb = el("button", "ghost sm", "Edit"); fb.onclick = function () { foundIt(i); }; eb.style.marginLeft = "6px"; eb.onclick = function () { editFrom = "work"; setTab("inv"); edit(i.id); };
       rt.appendChild(fb); rt.appendChild(eb); r.appendChild(lf); r.appendChild(rt); card.appendChild(r);
     });
     w.appendChild(card);
