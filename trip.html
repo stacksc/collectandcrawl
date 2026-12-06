@@ -11,6 +11,7 @@
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:image" content="https://collectandcrawl.cloud/og.png" />
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/leaflet/leaflet.css">
 <style>
   html{background:#0b0f17} *{box-sizing:border-box} body{margin:0;min-height:100vh;color:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Helvetica,Arial,sans-serif;background:radial-gradient(ellipse 70% 38% at 50% 0%,#3b2a0c,#0b0f17 70%) no-repeat}
   .wrap{max-width:820px;margin:0 auto;padding:30px 18px 70px} a{color:#fbbf24} h1{letter-spacing:-1px;margin:22px 0 6px} .sub{color:#bcbcc6;margin:0 0 20px;line-height:1.5}
@@ -21,6 +22,7 @@
   .sgw{position:relative} .cal{position:absolute;z-index:70;left:0;top:calc(100% + 6px);width:292px;max-width:92vw;background:#141a26;border:1px solid #3f3f46;border-radius:12px;padding:10px;box-shadow:0 14px 34px rgb(0 0 0 / .55)} .cal .ch{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px} .cal .ch button{background:transparent;color:#f4f4f5;border:1px solid #6b7080;border-radius:8px;padding:4px 10px}
   .cal .cg{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;text-align:center} .cal .dw{font-size:11px;color:#9ca3af;padding:3px 0} .cal .cg button{background:transparent;color:#e4e4e7;border:0;padding:7px 0;border-radius:8px;font-size:13px} .cal .cg button:hover{background:#262d3d} .cal .cg button.sel{background:#fbbf24;color:#1a1005;font-weight:700} .cal .cg button.td{box-shadow:inset 0 0 0 1px #fbbf24}
   .wk{margin:22px 0 8px;font-size:14px;color:#fbbf24;font-weight:700;letter-spacing:.02em} .row{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid #1f2430} .row b{font-size:15.5px} .row small{display:block;color:#bcbcc6;font-size:13px;margin-top:2px} .row a{color:#f4f4f5;text-decoration:none} .row a:hover b{text-decoration:underline}
+  #map{height:340px;border-radius:14px;border:1px solid #4d5160;margin:6px 0 14px;background:#0a0e16} .leaflet-container{font:inherit} .leaflet-popup-content-wrapper,.leaflet-popup-tip{background:#141a26;color:#f4f4f5} .leaflet-popup-content a{color:#fbbf24} .leaflet-popup-content small{color:#bcbcc6} .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:7px;vertical-align:0}
   .tag{display:inline-block;border:1px solid #4d5160;border-radius:99px;padding:1px 9px;font-size:11.5px;color:#d4d4dc;margin-left:6px;vertical-align:1px} .tag.u{border-color:#92400e;color:#fcd34d;background:#3b2a0c} .note{color:#bcbcc6;font-size:13px;margin-top:14px} .none{color:#bcbcc6;padding:18px 0}
 </style>
 <body><div class="wrap" role="main"><a href="/">← Collect &amp; Crawl</a>
@@ -31,8 +33,10 @@
  <label id="pl">When</label><div class="chips" id="pre" role="group" aria-labelledby="pl"></div>
  <div class="grid" id="cust" hidden style="margin-top:12px"><div><label for="d0">From</label><input id="d0" placeholder="Pick a date"></div><div><label for="d1">To</label><input id="d1" placeholder="Pick a date"></div></div>
  <button class="go" id="b">Find shows</button><div id="err" role="alert"></div></form>
+<div id="mapwrap" hidden><div id="map" role="region" aria-label="Map of the shows listed below"></div></div>
 <div id="out" aria-live="polite"></div>
-<p class="note">Dates marked “unconfirmed” come from listings we haven't been able to check with the organizer. Always confirm before you drive.</p></div>
+<p class="note">Map tiles © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors. Dates marked “unconfirmed” come from listings we haven't been able to check with the organizer. Always confirm before you drive.</p></div>
+<script src="/leaflet/leaflet.js"></script>
 <script>
 function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
 var NAME={"cardcrawl.cloud":"CardCrawl","recordcrawl.cloud":"RecordCrawl","bladecrawl.cloud":"BladeCrawl","coincrawl.cloud":"CoinCrawl","comiccrawl.cloud":"ComicCrawl"};
@@ -57,13 +61,21 @@ function range(){var t=new Date(),a=new Date(t.getFullYear(),t.getMonth(),t.getD
  if(preset==="we"){var w=a.getDay();if(w===6||w===0){b=new Date(a);b.setDate(a.getDate()+(w===6?1:0))}else{a.setDate(a.getDate()+(5-w));b=new Date(a);b.setDate(a.getDate()+2)}}
  else if(preset==="c"){var x=document.getElementById("d0").dataset.iso,y=document.getElementById("d1").dataset.iso;if(!x||!y)return null;return[x,y]}
  else{b=new Date(a);b.setDate(a.getDate()+parseInt(preset,10))}return[iso(a),iso(b)]}
+var COL={"cardcrawl.cloud":"#fbbf24","recordcrawl.cloud":"#67e8f9","bladecrawl.cloud":"#f87171","coincrawl.cloud":"#a3e635","comiccrawl.cloud":"#c084fc"},map=null,layer=null;
+function drawMap(list){var w=document.getElementById("mapwrap"),pts=list.filter(function(x){return x.lat!=null&&x.lon!=null});w.hidden=!pts.length||typeof L==="undefined";if(w.hidden)return;
+ if(!map){map=L.map("map",{scrollWheelZoom:false});L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:18,attribution:"© OpenStreetMap contributors"}).addTo(map)}
+ if(layer)layer.remove();layer=L.layerGroup().addTo(map);var b=[];
+ if(data.center&&data.center.lat!=null){L.circle([data.center.lat,data.center.lon],{radius:data.radius*1609.34,color:"#6b7080",weight:1,fillOpacity:.03,interactive:false}).addTo(layer);L.circleMarker([data.center.lat,data.center.lon],{radius:5,color:"#fff",weight:2,fillColor:"#0b0f17",fillOpacity:1}).addTo(layer).bindTooltip("Your ZIP")}
+ pts.forEach(function(x){var m=L.circleMarker([x.lat,x.lon],{radius:8,color:"#0b0f17",weight:2,fillColor:COL[x.site]||"#fbbf24",fillOpacity:.95}).addTo(layer);var c=el("div");var a=el("a");a.href="https://"+x.site+"/show/"+encodeURIComponent(x.id);a.target="_blank";a.rel="noopener noreferrer";a.appendChild(el("b",null,x.name));c.appendChild(a);
+  var s=fromIso(x.start_date);c.appendChild(el("br"));c.appendChild(el("small",null,nice(s)+(x.end_date&&x.end_date!==x.start_date?" – "+nice(fromIso(x.end_date)):"")+" · "+(x.city||"")+(x.state?", "+x.state:"")+" · "+(NAME[x.site]||"")+(x.unconfirmed?" · unconfirmed":"")));m.bindPopup(c);b.push([x.lat,x.lon])});
+ map.invalidateSize();if(b.length===1)map.setView(b[0],9);else map.fitBounds(b,{padding:[30,30],maxZoom:10})}
 function mon(d){var m=new Date(d);m.setDate(d.getDate()-((d.getDay()+6)%7));return m}
 function render(){var out=document.getElementById("out");out.textContent="";if(!data)return;var counts={};data.items.forEach(function(x){counts[x.site]=(counts[x.site]||0)+1});
- var bar=el("div","chips");bar.style.margin="4px 0 8px";Object.keys(NAME).forEach(function(s){if(!counts[s])return;var b=el("button","chip",NAME[s]+" "+counts[s]);b.type="button";b.setAttribute("aria-pressed",String(filt[s]!==false));b.onclick=function(){filt[s]=filt[s]===false;render()};bar.appendChild(b)});
- var list=data.items.filter(function(x){return filt[x.site]!==false}); var h=el("p","sub",list.length+" show"+(list.length===1?"":"s")+" within "+data.radius+" miles of "+data.zip+", "+nice(fromIso(data.from))+" to "+nice(fromIso(data.to))+".");out.appendChild(h);if(Object.keys(counts).length>1)out.appendChild(bar);
+ var bar=el("div","chips");bar.style.margin="4px 0 8px";Object.keys(NAME).forEach(function(s){if(!counts[s])return;var b=el("button","chip");var dot=el("span","dot");dot.style.background=COL[s];b.appendChild(dot);b.appendChild(document.createTextNode(NAME[s]+" "+counts[s]));b.type="button";b.setAttribute("aria-pressed",String(filt[s]!==false));b.onclick=function(){filt[s]=filt[s]===false;render()};bar.appendChild(b)});
+ var list=data.items.filter(function(x){return filt[x.site]!==false}); drawMap(list);var h=el("p","sub",list.length+" show"+(list.length===1?"":"s")+" within "+data.radius+" miles of "+data.zip+", "+nice(fromIso(data.from))+" to "+nice(fromIso(data.to))+".");out.appendChild(h);if(Object.keys(counts).length>1)out.appendChild(bar);
  if(data.failed.length)out.appendChild(el("p","note","Couldn't reach "+data.failed.map(function(s){return NAME[s]}).join(", ")+" just now, so those shows may be missing. Try again in a minute."));
  if(data.truncated.length)out.appendChild(el("p","note","Very busy range: "+data.truncated.map(function(s){return NAME[s]}).join(", ")+" has more shows than we can list. Narrow the dates or radius."));
- if(!list.length){var n=el("p","none","No listed shows in this range. Try a bigger radius or longer dates, or ");var a=el("a",null,"suggest a show");a.href="/suggest";n.appendChild(a);n.appendChild(document.createTextNode("."));out.appendChild(n);return}
+ if(!list.length){document.getElementById("mapwrap").hidden=true;var n=el("p","none","No listed shows in this range. Try a bigger radius or longer dates, or ");var a=el("a",null,"suggest a show");a.href="/suggest";n.appendChild(a);n.appendChild(document.createTextNode("."));out.appendChild(n);return}
  var last="";list.forEach(function(x){var s=fromIso(x.start_date),k=iso(mon(s));if(k!==last){last=k;var e=new Date(mon(s));e.setDate(e.getDate()+6);out.appendChild(el("div","wk","Week of "+nice(mon(s),{month:"short",day:"numeric"})+" – "+nice(e,{month:"short",day:"numeric"})))}
   var r=el("div","row"),l=el("div"),a=el("a");a.href="https://"+x.site+"/show/"+encodeURIComponent(x.id);a.target="_blank";a.rel="noopener noreferrer";var b=el("b",null,x.name);a.appendChild(b);l.appendChild(a);
   var e2=x.end_date&&x.end_date!==x.start_date?" – "+nice(fromIso(x.end_date)):"";l.appendChild(el("small",null,nice(s)+e2+" · "+(x.city||"")+(x.state?", "+x.state:"")+(x.venue?" · "+x.venue:"")));
