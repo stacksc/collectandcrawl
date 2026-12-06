@@ -662,6 +662,11 @@ def admin_stats(req: Request, resp: Response):
             "ai": [{"day": day(now() - i * 86400), "n": ai.get(day(now() - i * 86400), 0)} for i in range(13, -1, -1)],
             "ai_on": bool(ANTHROPIC_API_KEY), "mail_on": bool(RESEND_API_KEY), "db_mb": round(DB_PATH.stat().st_size / 1e6, 2) if DB_PATH.exists() else 0,
         }
+    try:
+        from . import backup
+        out["last_backup"] = backup.last_backup()
+    except Exception:
+        out["last_backup"] = None
     return out
 
 

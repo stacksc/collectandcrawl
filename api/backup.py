@@ -49,6 +49,42 @@ def run_backup(db_path: str) -> str | None:
     return key
 
 
+PHOTO_COPY = "photo-backup/"
+
+
+def backup_photos() -> int:
+    """Server-side copy of any photo not yet copied to photo-backup/; copies whose original is gone are dropped after KEEP_DAYS."""
+    bucket = os.environ.get("BUCKET_NAME")
+    if not bucket:
+        return 0
+    s3 = _client()
+
+    def keys(prefix):
+        out = {}
+        for page in s3.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=prefix):
+            for o in page.get("Contents", []):
+                out[o["Key"][len(prefix):]] = o["LastModified"]
+        return out
+    src, dst = keys("photos/"), keys(PHOTO_COPY)
+    n = 0
+    for k in src.keys() - dst.keys():
+        s3.copy_object(Bucket=bucket, Key=PHOTO_COPY + k, CopySource={"Bucket": bucket, "Key": "photos/" + k})
+        n += 1
+    cutoff = datetime.now(timezone.utc) - timedelta(days=KEEP_DAYS)
+    for k in dst.keys() - src.keys():
+        if dst[k] < cutoff:
+            s3.delete_object(Bucket=bucket, Key=PHOTO_COPY + k)
+    return n
+
+
+def last_backup() -> str | None:
+    bucket = os.environ.get("BUCKET_NAME")
+    if not bucket:
+        return None
+    objs = _client().list_objects_v2(Bucket=bucket, Prefix=PREFIX).get("Contents", [])
+    return max(o["LastModified"] for o in objs).isoformat() if objs else None
+
+
 def start(db_path: str) -> None:
     if not os.environ.get("BUCKET_NAME"):
         return
@@ -58,6 +94,7 @@ def start(db_path: str) -> None:
         while True:
             try:
                 run_backup(db_path)
+                backup_photos()
             except Exception as e:  # never take the app down over a backup
                 log.error("backup failed: %s", type(e).__name__)
             time.sleep(EVERY)
