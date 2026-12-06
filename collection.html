@@ -151,6 +151,22 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
   .psbg{position:fixed;inset:0;z-index:300;background:rgb(5 8 14 / .75);display:flex;align-items:center;justify-content:center}
   .psheet{background:#fff;color:#111;border-radius:14px;padding:22px;width:min(520px,94vw);max-height:88vh;overflow:auto} .insc table.calc.mini th,.insc table.calc.mini td{white-space:normal} .insc table.calc.mini td.num{text-align:right} .insc table.calc.mini td.num:nth-child(2){white-space:nowrap} .psheet h2{margin:0 0 12px;color:#111} .pl2{display:flex;justify-content:space-between;gap:14px;padding:10px 0;border-bottom:1px solid #ddd;font-size:18px} .pl2 small{display:block;color:#555;font-size:13px} .pl2 b{white-space:nowrap} .psheet .acts{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap} .psheet .acts button{background:#111;color:#fff;border:1px solid #111} .psheet .acts .ghost{background:#fff;color:#111}
   @media print{body.printing-sheet > *:not(.psbg){display:none!important} body.printing-sheet .psbg{position:static;background:#fff;display:block} body.printing-sheet .psheet{width:auto;max-height:none;overflow:visible} body.printing-sheet .psheet .acts{display:none}}
+  @media(max-width:640px){
+    input,select,textarea{font-size:16px!important}
+    .calcwrap{border:0;overflow:visible} table.calc:not(.mini){min-width:0;display:block} table.calc:not(.mini) thead{display:none} table.calc:not(.mini) tbody,table.calc:not(.mini) tfoot{display:block}
+    table.calc:not(.mini) tr{display:grid;grid-template-columns:1fr 1fr;gap:6px 16px;padding:14px;margin:0 0 12px;border:1px solid #4d5160;border-radius:12px;background:#111827aa}
+    table.calc:not(.mini) tr.on{border-color:#fbbf24}
+    table.calc:not(.mini) td{display:flex;justify-content:space-between;align-items:center;gap:8px;border:0;padding:2px 0;text-align:right}
+    table.calc:not(.mini) td::before{content:attr(data-label);color:#bcbcc6;font-size:13px;text-align:left}
+    table.calc:not(.mini) td:nth-child(1),table.calc:not(.mini) td:nth-child(2),table.calc:not(.mini) td:nth-child(6),table.calc:not(.mini) td:nth-child(10){grid-column:1/-1}
+    table.calc:not(.mini) td:nth-child(1){justify-content:flex-start;gap:12px;min-height:44px} table.calc:not(.mini) td:nth-child(1)::before{order:2;color:#f4f4f5;font-size:15px}
+    table.calc:not(.mini) input[type=checkbox]{width:26px;height:26px}
+    table.calc:not(.mini) td:nth-child(2){display:block;text-align:left;font-weight:700;font-size:16px} table.calc:not(.mini) td:nth-child(2)::before{content:none}
+    table.calc:not(.mini) td:nth-child(6){min-height:48px} table.calc:not(.mini) td:nth-child(6) input{width:150px;min-height:44px}
+    table.calc:not(.mini) td:nth-child(10):empty{display:none}
+    .calcbar{gap:12px} .calcbar label{width:100%;justify-content:space-between;flex-wrap:wrap} .calcbar input,.calcbar select{max-width:none;min-height:44px} .calcbar label input{width:130px}
+    .calcbar button{min-height:44px}
+  }
   .gain{color:#86efac} .loss{color:#fca5a5}
   .tabs{display:flex;gap:4px;border-bottom:1px solid #27272a;margin:0 0 16px} .tabs button{background:transparent;color:#a1a1aa;border-radius:10px 10px 0 0;padding:10px 18px;font-weight:600;font-size:14.5px;border-bottom:2px solid transparent;margin-bottom:-1px} .tabs button[aria-selected=true]{color:#fbbf24;border-bottom-color:#fbbf24;background:#ffffff08} .tabs button:hover{color:#f4f4f5;filter:none}
   .hunt{background:#111827;border:1px solid #27272a;border-radius:14px;padding:16px;margin-bottom:16px} .hunt h2{margin:0 0 4px;font-size:17px} .hunt .hint{color:#a1a1aa;font-size:13px;margin:0 0 12px} .hunt .w{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:10px 0;border-top:1px solid #1f2430;flex-wrap:wrap} .hunt .w small{display:block;color:#a1a1aa;font-size:12.5px}
@@ -1083,6 +1099,9 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
       tp.appendChild(pi); tr.appendChild(tp);
       var tn = el("td", "num"), tm = el("td", "num"), tbk = el("td", "num"), tsg = el("td"); tr.appendChild(tn); tr.appendChild(tm); tr.appendChild(tbk); tr.appendChild(tsg); cells[i.id] = [tn, tm, tbk, tr];
       cells[i.id].push(tsg);
+      var labs = ["", "Item", "Qty", "Paid each", "Estimate each", "Sell each", "Net gain/loss", "Margin", "Break-even each", "Signal"];
+      for (var li = 2; li < tr.children.length; li++) tr.children[li].setAttribute("data-label", labs[li]);
+      tr.children[0].setAttribute("data-label", "Include in calculation");
       body.appendChild(tr);
     });
     tb.appendChild(body); var foot = el("tfoot"); tb.appendChild(foot); wrap.appendChild(tb); root.appendChild(wrap);
@@ -1340,7 +1359,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
   function newShow() {
     var m = el("div", "modal"), box = el("div"); box.style.maxWidth = "440px"; box.appendChild(el("p", null, "New show"));
     var zr = el("div", "zr"), zp = textInput("Near ZIP", "nsz", "text", "60142", { inputmode: "numeric", maxlength: "5" }), rd = textInput("Within (mi)", "nsr", "number", "100"); zr.appendChild(zp); zr.appendChild(rd);
-    var n = textInput("Show name", "nsn", "text", "start typing: shows near you appear"), d = textInput("Date", "nsd", "text", "");
+    var n = textInput("Show name", "nsn", "text", "Start typing a show name"), d = textInput("Date", "nsd", "text", "");
     box.appendChild(zr); box.appendChild(n); box.appendChild(d); var hint = el("small", "sghint", "Pick a suggestion to fill the name and date, or type your own."); box.appendChild(hint);
     var zI = zp.querySelector("input"), rI = rd.querySelector("input"), nI = n.querySelector("input"), picked = null, lastPick = 0;
     rI.min = "5"; rI.max = "500"; rI.value = "100"; zI.value = localStorage.getItem(ZK) || "";
