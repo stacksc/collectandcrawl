@@ -47,6 +47,7 @@
   .node circle.dot { fill:#18181b; stroke:var(--line); stroke-width:2; }
   .node.live circle.dot { fill:#3b2a0c; stroke:var(--amber); stroke-width:3; }
   .node.live a:hover circle.dot, .node.live a:focus circle.dot { fill:var(--amber); }
+  .node text.ini{font-size:30px;pointer-events:none} .node a{cursor:pointer} .node.live a:hover text.t,.node.live a:focus text.t{fill:#fbbf24} .node.live a:hover circle.dot ~ text.ini,.node.live a:focus circle.dot ~ text.ini{fill:#18181b}
   .node.soon text { opacity:.75; } .node.soon circle.dot { stroke-dasharray:4 5; }
   .badge { font-size:11px; font-weight:700; letter-spacing:.08em; fill:#0b0f17; }
   a { outline:none; }
@@ -68,8 +69,8 @@
 <header>
   <h1>Collect <span>&amp;</span> Crawl</h1>
   <p>Free crawlers for in-person hobbies and places. Pick a branch and see what's near you.</p>
-  <p style="margin-top:14px"><a class="mycol" href="/collection.html">My collection →</a> <a id="who" href="/collection.html" style="margin-left:12px;color:#a1a1aa;font-size:14px">Sign in</a></p>
-  <script>fetch("/api/me",{credentials:"same-origin"}).then(function(r){return r.ok?r.json():null}).then(function(m){if(m){var w=document.getElementById("who");w.textContent="Signed in as "+m.email;if(m.admin){var a=document.createElement("a");a.href="/admin";a.textContent="Admin";a.style.cssText="margin-left:10px;color:#fbbf24;font-size:12px;font-weight:700;text-decoration:none;border:1px solid #fbbf2466;border-radius:999px;padding:3px 10px;background:#fbbf2414;vertical-align:1px";w.parentNode.appendChild(a);}}}).catch(function(){});</script>
+  <p style="margin-top:14px"><a class="mycol" href="/collection.html">My collection →</a> <a class="mycol" href="/trip">Plan a trip near you →</a> <a id="who" href="/collection.html" style="margin-left:12px;color:#a1a1aa;font-size:14px">Sign in</a></p>
+  <script>fetch("/api/me",{credentials:"same-origin"}).then(function(r){return r.ok?r.json():null}).then(function(m){if(m){var w=document.getElementById("who");w.textContent="Signed in";w.title=m.email;if(m.admin){var a=document.createElement("a");a.href="/admin";a.textContent="Admin";a.style.cssText="margin-left:10px;color:#fbbf24;font-size:12px;font-weight:700;text-decoration:none;border:1px solid #fbbf2466;border-radius:999px;padding:3px 10px;background:#fbbf2414;vertical-align:1px";w.parentNode.appendChild(a);}}}).catch(function(){});</script>
 </header>
 
 <main class="web" aria-label="Crawlers">
@@ -95,35 +96,35 @@
 
     <g class="node live"><a href="https://bladecrawl.cloud/"><circle class="dot" cx="450" cy="85" r="38"/>
       <text class="t" x="506" y="83" text-anchor="start">BladeCrawl</text><text class="s" x="506" y="105" text-anchor="start">Knife &amp; cutlery shows</text>
-      <rect x="420" y="67" width="60" height="22" rx="11" fill="#fbbf24"/><text class="badge" x="450" y="82" text-anchor="middle">LIVE</text></a></g>
+      <text class="ini" x="450" y="94" text-anchor="middle">🗡️</text></a></g>
     <g class="node live"><a href="https://hauntings.cloud/"><circle class="dot" cx="718" cy="192" r="38"/>
       <text class="t" x="718" y="258" text-anchor="middle">Hauntings</text><text class="s" x="718" y="280" text-anchor="middle">Reported hauntings &amp; eerie places</text>
-      <rect x="688" y="174" width="60" height="22" rx="11" fill="#fbbf24"/><text class="badge" x="718" y="189" text-anchor="middle">LIVE</text></a></g>
+      <text class="ini" x="718" y="201" text-anchor="middle">👻</text></a></g>
     <g class="node live"><a href="https://comiccrawl.cloud/"><circle class="dot" cx="718" cy="408" r="38"/>
       <text class="t" x="718" y="474" text-anchor="middle">ComicCrawl</text><text class="s" x="718" y="496" text-anchor="middle">Comic book shows &amp; conventions</text>
-      <rect x="688" y="390" width="60" height="22" rx="11" fill="#fbbf24"/><text class="badge" x="718" y="405" text-anchor="middle">LIVE</text></a></g>
+      <text class="ini" x="718" y="417" text-anchor="middle">💥</text></a></g>
     <g class="node live"><a href="https://coincrawl.cloud/"><circle class="dot" cx="450" cy="515" r="38"/>
       <text class="t" x="450" y="581" text-anchor="middle">CoinCrawl</text><text class="s" x="450" y="603" text-anchor="middle">Coin &amp; currency shows</text>
-      <rect x="420" y="497" width="60" height="22" rx="11" fill="#fbbf24"/><text class="badge" x="450" y="512" text-anchor="middle">LIVE</text></a></g>
+      <text class="ini" x="450" y="524" text-anchor="middle">🪙</text></a></g>
     <g class="node live"><a href="https://recordcrawl.cloud/"><circle class="dot" cx="182" cy="408" r="38"/>
       <text class="t" x="182" y="474" text-anchor="middle">RecordCrawl</text><text class="s" x="182" y="496" text-anchor="middle">Record fairs &amp; swap meets</text>
-      <rect x="152" y="390" width="60" height="22" rx="11" fill="#fbbf24"/><text class="badge" x="182" y="405" text-anchor="middle">LIVE</text></a></g>
+      <text class="ini" x="182" y="417" text-anchor="middle">💿</text></a></g>
     <g class="node live"><a href="https://cardcrawl.cloud/"><circle class="dot" cx="182" cy="192" r="38"/>
       <text class="t" x="182" y="258" text-anchor="middle">CardCrawl</text><text class="s" x="182" y="280" text-anchor="middle">Card shows &amp; auctions</text>
-      <rect x="152" y="174" width="60" height="22" rx="11" fill="#fbbf24"/><text class="badge" x="182" y="189" text-anchor="middle">LIVE</text></a></g>
+      <text class="ini" x="182" y="201" text-anchor="middle">🃏</text></a></g>
   </svg>
 </main>
 
 <section class="list" aria-label="Crawlers">
-  <a class="card live" href="https://cardcrawl.cloud/"><span class="tag">LIVE</span><b>CardCrawl</b><small>Card shows and auctions near you</small></a>
-  <a class="card live" href="https://hauntings.cloud/"><span class="tag">LIVE</span><b>Hauntings</b><small>Reported hauntings and eerie places near you</small></a>
-  <a class="card live" href="https://recordcrawl.cloud/"><span class="tag">LIVE</span><b>RecordCrawl</b><small>Record fairs and swap meets near you</small></a>
-  <a class="card live" href="https://coincrawl.cloud/"><span class="tag">LIVE</span><b>CoinCrawl</b><small>Coin and currency shows near you</small></a>
-  <a class="card live" href="https://bladecrawl.cloud/"><span class="tag">LIVE</span><b>BladeCrawl</b><small>Knife and cutlery shows near you</small></a>
-  <a class="card live" href="https://comiccrawl.cloud/"><span class="tag">LIVE</span><b>ComicCrawl</b><small>Comic book shows and conventions near you</small></a>
+  <a class="card live" href="https://cardcrawl.cloud/"><b>CardCrawl</b><small>Card shows and auctions near you</small></a>
+  <a class="card live" href="https://hauntings.cloud/"><b>Hauntings</b><small>Reported hauntings and eerie places near you</small></a>
+  <a class="card live" href="https://recordcrawl.cloud/"><b>RecordCrawl</b><small>Record fairs and swap meets near you</small></a>
+  <a class="card live" href="https://coincrawl.cloud/"><b>CoinCrawl</b><small>Coin and currency shows near you</small></a>
+  <a class="card live" href="https://bladecrawl.cloud/"><b>BladeCrawl</b><small>Knife and cutlery shows near you</small></a>
+  <a class="card live" href="https://comiccrawl.cloud/"><b>ComicCrawl</b><small>Comic book shows and conventions near you</small></a>
 </section>
 
-<footer>Each branch is a free crawler: no accounts, no ads, no tracking scripts. Each one only shows you where things are. Dates and details change, so confirm before you go.</footer>
+<footer>Each branch is a free crawler: accounts are optional, there are no ads, and visits are counted without cookies or personal data. Each one only shows you where things are. Dates and details change, so confirm before you go.</footer>
 <p style="text-align:center;font-size:13px;margin:24px 0"><a href="/trip" style="color:#bcbcc6">Plan a trip</a> · <a href="/suggest" style="color:#bcbcc6">Suggest a show</a> · <a href="/about" style="color:#bcbcc6">About</a> · <a href="/privacy" style="color:#bcbcc6">How it works &amp; privacy</a></p>
 </body>
 </html>
