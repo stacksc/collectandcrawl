@@ -351,6 +351,7 @@ def connections(req: Request):
 class PrefsIn(BaseModel):
     zip: str | None = Field(default=None, pattern=r"^\d{5}$")
     radius: int | None = Field(default=None, ge=1, le=1000)
+    mode: str | None = Field(default=None, pattern=r"^(buyer|seller)$")
 
 
 @app.get("/api/prefs")
@@ -358,7 +359,7 @@ def get_prefs(req: Request, resp: Response):
     u = current_user(req, resp)
     with db() as c:
         r = c.execute("SELECT data FROM prefs WHERE user_id=?", (u["id"],)).fetchone()
-    return json.loads(r["data"]) if r else {"zip": None, "radius": None}
+    return {"zip": None, "radius": None, "mode": None, **(json.loads(r["data"]) if r else {})}
 
 
 @app.put("/api/prefs")
@@ -366,8 +367,10 @@ def put_prefs(body: PrefsIn, req: Request, resp: Response):
     same_origin(req)
     u = current_user(req, resp)
     with db() as c:
-        c.execute("INSERT INTO prefs(user_id,data) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET data=excluded.data", (u["id"], json.dumps(body.model_dump())))
-    return body.model_dump()
+        cur = c.execute("SELECT data FROM prefs WHERE user_id=?", (u["id"],)).fetchone()
+        merged = {**(json.loads(cur["data"]) if cur else {}), **body.model_dump(exclude_unset=True)}  # a partial update keeps the other fields
+        c.execute("INSERT INTO prefs(user_id,data) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET data=excluded.data", (u["id"], json.dumps(merged)))
+    return merged
 
 
 class StarIn(BaseModel):

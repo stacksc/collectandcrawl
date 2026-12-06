@@ -53,7 +53,10 @@ def test_prefs_stars_connect(caplog):
         login(c, caplog, "p@x.co")
         assert c.put("/api/prefs", json={"zip": "43215", "radius": 100}).status_code == 200
         assert c.put("/api/prefs", json={"zip": "abc"}).status_code == 422
-        assert c.get("/api/prefs").json() == {"zip": "43215", "radius": 100}
+        assert c.get("/api/prefs").json() == {"zip": "43215", "radius": 100, "mode": None}
+        assert c.put("/api/prefs", json={"mode": "seller"}).json()["zip"] == "43215"  # a partial update keeps the rest
+        assert c.put("/api/prefs", json={"mode": "dealer"}).status_code == 422
+        assert c.get("/api/prefs").json() == {"zip": "43215", "radius": 100, "mode": "seller"}
         star = {"site": "cardcrawl.cloud", "name": "Columbus Card Show", "date": "2027-01-10", "url": "https://example.com/x"}
         assert c.put("/api/stars/cardcrawl.cloud:abc", json=star).status_code == 200
         assert c.put("/api/stars/bad key", json=star).status_code in (400, 404)
