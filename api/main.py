@@ -932,6 +932,54 @@ def show_suggest(req: Request, resp: Response, q: str = "", zip: str = "", radiu
     return {"zip": zip, "items": out}
 
 
+# ───────────── trip planner: every show near a ZIP in a date range, across all crawlers ─────────────
+_TRIP_CACHE: dict = {}
+
+
+@app.get("/api/trip")
+def trip(req: Request, zip: str = "", radius: int = 100, date_from: str = "", date_to: str = ""):
+    import concurrent.futures as cf
+    import datetime as dt
+    from urllib.parse import urlencode
+    if limited("trip:" + client_ip(req), 120, 3600):
+        raise HTTPException(429, "Slow down a little")
+    if not re.fullmatch(r"\d{5}", zip or ""):
+        raise HTTPException(400, "Enter a 5-digit ZIP")
+    try:
+        d0, d1 = dt.date.fromisoformat(date_from), dt.date.fromisoformat(date_to)
+    except ValueError:
+        raise HTTPException(400, "Pick a start and end date")
+    today = dt.datetime.now(dt.timezone.utc).date()
+    d0 = max(d0, today)
+    if d1 < d0 or (d1 - d0).days > 120:
+        raise HTTPException(400, "Pick a range of up to 120 days, starting today or later")
+    radius = max(10, min(int(radius), 1000))
+    key = (zip, radius, d0.isoformat(), d1.isoformat())
+    hit = _TRIP_CACHE.get(key)
+    if hit and hit[0] > time.time():
+        return hit[1]
+
+    def one(site):
+        qs = urlencode({"near": zip, "radius": radius, "when": "all", "date_from": d0.isoformat(), "date_to": d1.isoformat(), "sort": "date", "limit": 200})
+        try:
+            with urllib.request.urlopen(urllib.request.Request(f"https://{site}/api/search?{qs}", headers={"User-Agent": "collectandcrawl-trip/1.0"}), timeout=15) as r:
+                d = json.load(r)
+            return site, [{"site": site, "id": h["id"], "name": h["name"], "start_date": h["start_date"], "end_date": h.get("end_date"), "city": h.get("city"), "state": h.get("state_abbrev"),
+                           "venue": h.get("venue"), "distance_mi": h.get("distance_mi"), "unconfirmed": h.get("source") == "listing"} for h in d.get("hits", [])], d.get("total", 0), True
+        except Exception as e:
+            log.error("trip %s failed: %s", site, type(e).__name__)
+            return site, [], 0, False
+    with cf.ThreadPoolExecutor(5) as ex:
+        res = list(ex.map(one, SS_SITES))
+    items = sorted([h for _, part, _, _ in res for h in part], key=lambda h: (h["start_date"], h.get("distance_mi") or 0))
+    out = {"zip": zip, "radius": radius, "from": d0.isoformat(), "to": d1.isoformat(), "items": items, "failed": [s for s, _, _, ok in res if not ok], "truncated": [s for s, part, tot, _ in res if tot > len(part)]}
+    if not out["failed"]:
+        if len(_TRIP_CACHE) > 300:
+            _TRIP_CACHE.clear()
+        _TRIP_CACHE[key] = (time.time() + 600, out)
+    return out
+
+
 @app.get("/api/admin/feedback")
 def admin_feedback(req: Request, resp: Response):
     require_admin(req, resp)
@@ -1191,7 +1239,7 @@ def health():
 
 
 # ───────────── static pages ─────────────
-PAGES = {"about": "about.html", "manifest.webmanifest": "manifest.webmanifest", "sw.js": "sw.js", "icon-192.png": "icon-192.png", "icon-512.png": "icon-512.png", "apple-touch-icon.png": "apple-touch-icon.png", "feedback": "feedback.html", "admin": "admin.html", "connect": "connect.html", "privacy": "privacy.html", "how-it-works": "privacy.html", "": "index.html", "index.html": "index.html", "collection.html": "collection.html", "favicon.svg": "favicon.svg", "og.png": "og.png", "suggest": "suggest.html"}
+PAGES = {"about": "about.html", "manifest.webmanifest": "manifest.webmanifest", "sw.js": "sw.js", "icon-192.png": "icon-192.png", "icon-512.png": "icon-512.png", "apple-touch-icon.png": "apple-touch-icon.png", "feedback": "feedback.html", "admin": "admin.html", "connect": "connect.html", "privacy": "privacy.html", "how-it-works": "privacy.html", "": "index.html", "index.html": "index.html", "collection.html": "collection.html", "favicon.svg": "favicon.svg", "og.png": "og.png", "suggest": "suggest.html", "trip": "trip.html"}
 
 
 # ───────────── monthly freshness report ─────────────
@@ -1253,7 +1301,7 @@ def robots():
 
 @app.get("/sitemap.xml", include_in_schema=False)
 def sitemap():
-    pages = ["", "about", "how-it-works", "feedback", "suggest"]
+    pages = ["", "about", "how-it-works", "feedback", "suggest", "trip"]
     urls = [f"<url><loc>{SITE_URL}/{p}</loc></url>" for p in pages]
     return Response('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + "\n".join(urls) + "\n</urlset>\n", media_type="application/xml")
 

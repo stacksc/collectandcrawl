@@ -1,0 +1,77 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots">
+<title>Plan a trip | Collect &amp; Crawl</title>
+<meta property="og:title" content="Plan a trip | Collect &amp; Crawl" />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="Collect &amp; Crawl" />
+<meta property="og:url" content="https://collectandcrawl.cloud/trip" />
+<meta property="og:image" content="https://collectandcrawl.cloud/og.png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="Collect &amp; Crawl: one account for every collector-show crawler" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:image" content="https://collectandcrawl.cloud/og.png" />
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>
+  html{background:#0b0f17} *{box-sizing:border-box} body{margin:0;min-height:100vh;color:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Helvetica,Arial,sans-serif;background:radial-gradient(ellipse 70% 38% at 50% 0%,#3b2a0c,#0b0f17 70%) no-repeat}
+  .wrap{max-width:820px;margin:0 auto;padding:30px 18px 70px} a{color:#fbbf24} h1{letter-spacing:-1px;margin:22px 0 6px} .sub{color:#bcbcc6;margin:0 0 20px;line-height:1.5}
+  label{display:block;font-size:13px;color:#d4d4dc;margin:0 0 5px} input{width:100%;background:#0a0e16;color:#f4f4f5;border:1px solid #6b7080;border-radius:10px;padding:11px 12px;font:inherit} input:focus,button:focus-visible{outline:2px solid #fbbf24;outline-offset:1px} ::placeholder{color:#9096a6}
+  [hidden]{display:none!important} button{font:inherit;cursor:pointer} .card{background:#111827;border:1px solid #27272a;border-radius:14px;padding:16px;margin-bottom:16px} .grid{display:grid;grid-template-columns:1fr 2fr;gap:14px;margin-bottom:14px} @media(max-width:560px){.grid{grid-template-columns:1fr}}
+  .chips{display:flex;flex-wrap:wrap;gap:8px} .chip{background:#0a0e16;color:#e4e4e7;border:1px solid #6b7080;border-radius:99px;padding:7px 14px;font-size:14px} .chip[aria-pressed=true]{background:#fbbf24;color:#1a1005;border-color:#fbbf24;font-weight:700}
+  .go{background:#fbbf24;color:#1a1005;border:0;border-radius:10px;padding:12px 22px;font-weight:700;margin-top:6px} .go:disabled{opacity:.6} #err{color:#f87171;font-size:14px;margin-top:10px}
+  .sgw{position:relative} .cal{position:absolute;z-index:70;left:0;top:calc(100% + 6px);width:292px;max-width:92vw;background:#141a26;border:1px solid #3f3f46;border-radius:12px;padding:10px;box-shadow:0 14px 34px rgb(0 0 0 / .55)} .cal .ch{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px} .cal .ch button{background:transparent;color:#f4f4f5;border:1px solid #6b7080;border-radius:8px;padding:4px 10px}
+  .cal .cg{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;text-align:center} .cal .dw{font-size:11px;color:#9ca3af;padding:3px 0} .cal .cg button{background:transparent;color:#e4e4e7;border:0;padding:7px 0;border-radius:8px;font-size:13px} .cal .cg button:hover{background:#262d3d} .cal .cg button.sel{background:#fbbf24;color:#1a1005;font-weight:700} .cal .cg button.td{box-shadow:inset 0 0 0 1px #fbbf24}
+  .wk{margin:22px 0 8px;font-size:14px;color:#fbbf24;font-weight:700;letter-spacing:.02em} .row{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid #1f2430} .row b{font-size:15.5px} .row small{display:block;color:#bcbcc6;font-size:13px;margin-top:2px} .row a{color:#f4f4f5;text-decoration:none} .row a:hover b{text-decoration:underline}
+  .tag{display:inline-block;border:1px solid #4d5160;border-radius:99px;padding:1px 9px;font-size:11.5px;color:#d4d4dc;margin-left:6px;vertical-align:1px} .tag.u{border-color:#92400e;color:#fcd34d;background:#3b2a0c} .note{color:#bcbcc6;font-size:13px;margin-top:14px} .none{color:#bcbcc6;padding:18px 0}
+</style>
+<body><div class="wrap" role="main"><a href="/">← Collect &amp; Crawl</a>
+<h1>Plan a trip</h1><p class="sub">Every show near a ZIP and a date range, across all the crawlers, on one page. Handy for a weekend away or a route between shows.</p>
+<form class="card" id="f" autocomplete="off">
+ <div class="grid"><div><label for="z">Starting ZIP</label><input id="z" inputmode="numeric" maxlength="5" placeholder="60142" required></div>
+  <div><label id="rl">Within</label><div class="chips" id="rad" role="group" aria-labelledby="rl"></div></div></div>
+ <label id="pl">When</label><div class="chips" id="pre" role="group" aria-labelledby="pl"></div>
+ <div class="grid" id="cust" hidden style="margin-top:12px"><div><label for="d0">From</label><input id="d0" placeholder="Pick a date"></div><div><label for="d1">To</label><input id="d1" placeholder="Pick a date"></div></div>
+ <button class="go" id="b">Find shows</button><div id="err" role="alert"></div></form>
+<div id="out" aria-live="polite"></div>
+<p class="note">Dates marked “unconfirmed” come from listings we haven't been able to check with the organizer. Always confirm before you drive.</p></div>
+<script>
+function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
+var NAME={"cardcrawl.cloud":"CardCrawl","recordcrawl.cloud":"RecordCrawl","bladecrawl.cloud":"BladeCrawl","coincrawl.cloud":"CoinCrawl","comiccrawl.cloud":"ComicCrawl"};
+function pad(n){return(n<10?"0":"")+n} function iso(d){return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())} function fromIso(v){var m=/^(\d{4})-(\d\d)-(\d\d)/.exec(v||"");return m?new Date(+m[1],+m[2]-1,+m[3]):null}
+function nice(d,o){return d.toLocaleDateString(undefined,o||{weekday:"short",month:"short",day:"numeric"})}
+function datePick(input){var wrap=el("div","sgw");input.parentNode.insertBefore(wrap,input);wrap.appendChild(input);input.readOnly=true;var pop=el("div","cal");pop.hidden=true;wrap.appendChild(pop);
+ var MON=["January","February","March","April","May","June","July","August","September","October","November","December"],cur=new Date();
+ function set(v){var d=fromIso(v);input.dataset.iso=d?v:"";input.value=d?nice(d,{weekday:"short",month:"short",day:"numeric",year:"numeric"}):"";if(d)cur=new Date(d)}
+ function draw(){pop.textContent="";var hd=el("div","ch"),pv=el("button",null,"‹"),nx=el("button",null,"›");pv.type=nx.type="button";pv.setAttribute("aria-label","Previous month");nx.setAttribute("aria-label","Next month");
+  pv.onclick=function(){cur=new Date(cur.getFullYear(),cur.getMonth()-1,1);draw()};nx.onclick=function(){cur=new Date(cur.getFullYear(),cur.getMonth()+1,1);draw()};hd.appendChild(pv);hd.appendChild(el("b",null,MON[cur.getMonth()]+" "+cur.getFullYear()));hd.appendChild(nx);pop.appendChild(hd);
+  var g=el("div","cg");["S","M","T","W","T","F","S"].forEach(function(d){g.appendChild(el("span","dw",d))});var first=new Date(cur.getFullYear(),cur.getMonth(),1),n=new Date(cur.getFullYear(),cur.getMonth()+1,0).getDate(),t=iso(new Date());
+  for(var i=0;i<first.getDay();i++)g.appendChild(el("span"));
+  for(var d=1;d<=n;d++)(function(d){var dt=new Date(cur.getFullYear(),cur.getMonth(),d),b=el("button",iso(dt)===input.dataset.iso?"sel":iso(dt)===t?"td":"",String(d));b.type="button";b.onclick=function(){set(iso(dt));pop.hidden=true};g.appendChild(b)})(d);pop.appendChild(g)}
+ function open(){draw();pop.hidden=false} input.addEventListener("click",open);input.addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "||e.key==="ArrowDown"){e.preventDefault();open()}else if(e.key==="Escape")pop.hidden=true});
+ document.addEventListener("click",function(e){if(!wrap.contains(e.target))pop.hidden=true});return{set:set}}
+var radius=100,preset="30",dp0=datePick(document.getElementById("d0")),dp1=datePick(document.getElementById("d1")),filt={},data=null;
+function chips(box,opts,get,set){box.textContent="";opts.forEach(function(o){var b=el("button","chip",o[1]);b.type="button";b.setAttribute("aria-pressed",String(get()===o[0]));b.onclick=function(){set(o[0]);chips(box,opts,get,set)};box.appendChild(b)})}
+function drawChips(){chips(document.getElementById("rad"),[[50,"50 mi"],[100,"100 mi"],[250,"250 mi"],[500,"500 mi"]],function(){return radius},function(v){radius=v});
+ chips(document.getElementById("pre"),[["we","This weekend"],["14","Next 2 weeks"],["30","Next 30 days"],["90","Next 90 days"],["c","Pick dates"]],function(){return preset},function(v){preset=v;document.getElementById("cust").hidden=v!=="c";drawChips()})}
+drawChips();
+function range(){var t=new Date(),a=new Date(t.getFullYear(),t.getMonth(),t.getDate()),b;
+ if(preset==="we"){var w=a.getDay();if(w===6||w===0){b=new Date(a);b.setDate(a.getDate()+(w===6?1:0))}else{a.setDate(a.getDate()+(5-w));b=new Date(a);b.setDate(a.getDate()+2)}}
+ else if(preset==="c"){var x=document.getElementById("d0").dataset.iso,y=document.getElementById("d1").dataset.iso;if(!x||!y)return null;return[x,y]}
+ else{b=new Date(a);b.setDate(a.getDate()+parseInt(preset,10))}return[iso(a),iso(b)]}
+function mon(d){var m=new Date(d);m.setDate(d.getDate()-((d.getDay()+6)%7));return m}
+function render(){var out=document.getElementById("out");out.textContent="";if(!data)return;var counts={};data.items.forEach(function(x){counts[x.site]=(counts[x.site]||0)+1});
+ var bar=el("div","chips");bar.style.margin="4px 0 8px";Object.keys(NAME).forEach(function(s){if(!counts[s])return;var b=el("button","chip",NAME[s]+" "+counts[s]);b.type="button";b.setAttribute("aria-pressed",String(filt[s]!==false));b.onclick=function(){filt[s]=filt[s]===false;render()};bar.appendChild(b)});
+ var list=data.items.filter(function(x){return filt[x.site]!==false}); var h=el("p","sub",list.length+" show"+(list.length===1?"":"s")+" within "+data.radius+" miles of "+data.zip+", "+nice(fromIso(data.from))+" to "+nice(fromIso(data.to))+".");out.appendChild(h);if(Object.keys(counts).length>1)out.appendChild(bar);
+ if(data.failed.length)out.appendChild(el("p","note","Couldn't reach "+data.failed.map(function(s){return NAME[s]}).join(", ")+" just now, so those shows may be missing. Try again in a minute."));
+ if(data.truncated.length)out.appendChild(el("p","note","Very busy range: "+data.truncated.map(function(s){return NAME[s]}).join(", ")+" has more shows than we can list. Narrow the dates or radius."));
+ if(!list.length){var n=el("p","none","No listed shows in this range. Try a bigger radius or longer dates, or ");var a=el("a",null,"suggest a show");a.href="/suggest";n.appendChild(a);n.appendChild(document.createTextNode("."));out.appendChild(n);return}
+ var last="";list.forEach(function(x){var s=fromIso(x.start_date),k=iso(mon(s));if(k!==last){last=k;var e=new Date(mon(s));e.setDate(e.getDate()+6);out.appendChild(el("div","wk","Week of "+nice(mon(s),{month:"short",day:"numeric"})+" – "+nice(e,{month:"short",day:"numeric"})))}
+  var r=el("div","row"),l=el("div"),a=el("a");a.href="https://"+x.site+"/show/"+encodeURIComponent(x.id);a.target="_blank";a.rel="noopener noreferrer";var b=el("b",null,x.name);a.appendChild(b);l.appendChild(a);
+  var e2=x.end_date&&x.end_date!==x.start_date?" – "+nice(fromIso(x.end_date)):"";l.appendChild(el("small",null,nice(s)+e2+" · "+(x.city||"")+(x.state?", "+x.state:"")+(x.venue?" · "+x.venue:"")));
+  var rt=el("div");rt.style.textAlign="right";rt.appendChild(el("small",null,x.distance_mi!=null?Math.round(x.distance_mi)+" mi":""));var t=el("span","tag",NAME[x.site]||x.site);rt.appendChild(t);if(x.unconfirmed)rt.appendChild(el("span","tag u","unconfirmed"));r.appendChild(l);r.appendChild(rt);out.appendChild(r)})}
+var z=document.getElementById("z");try{z.value=localStorage.getItem("collectandcrawl.zip")||""}catch(e){}
+fetch("/api/prefs",{credentials:"same-origin"}).then(function(r){return r.ok?r.json():null}).then(function(p){if(p&&p.zip&&!z.value)z.value=p.zip;if(p&&p.radius&&[50,100,250,500].indexOf(p.radius)>=0){radius=p.radius;drawChips()}}).catch(function(){});
+document.getElementById("f").onsubmit=function(e){e.preventDefault();var err=document.getElementById("err");err.textContent="";var r=range();if(!r){err.textContent="Pick both dates.";return}
+ var b=document.getElementById("b");b.disabled=true;b.textContent="Searching…";try{localStorage.setItem("collectandcrawl.zip",z.value)}catch(e){}
+ fetch("/api/trip?zip="+encodeURIComponent(z.value.trim())+"&radius="+radius+"&date_from="+r[0]+"&date_to="+r[1]).then(function(x){return x.json().then(function(j){if(!x.ok)throw new Error(typeof j.detail==="string"?j.detail:"Check the ZIP and dates.");return j})})
+ .then(function(j){data=j;filt={};render()}).catch(function(x){err.textContent=x.message}).then(function(){b.disabled=false;b.textContent="Find shows"})};
+</script>

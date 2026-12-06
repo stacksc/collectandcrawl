@@ -279,3 +279,11 @@ def test_digest(caplog, monkeypatch):
         assert c.post("/api/unsubscribe", data={"u": m.group(1), "t": m.group(2), "k": "digest"}).status_code == 200
         assert c.get("/api/digest").json()["enabled"] is False
         assert c.post("/api/digest/preview").status_code == 200
+
+
+def test_trip_validation():
+    with TestClient(main.app) as c:
+        assert c.get("/trip").status_code == 200
+        assert c.get("/api/trip?zip=abc&date_from=2027-01-01&date_to=2027-01-05").status_code == 400
+        assert c.get("/api/trip?zip=60142&date_from=2027-01-01&date_to=2028-06-01").status_code == 400
+        assert c.get("/api/trip?zip=60142&date_from=nope&date_to=2027-01-05").status_code == 400
