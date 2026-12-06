@@ -151,6 +151,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
   .pl{max-height:300px;overflow:auto;border:1px solid #4d5160;border-radius:10px;padding:4px} .pr{display:flex;align-items:center;gap:10px;padding:7px 8px;border-radius:7px;cursor:pointer;margin:0;color:#f4f4f5;font-size:14px} .pr:hover{background:#262d3d} .pr input{width:auto;flex:none} .pr small{display:block;color:#bcbcc6;font-size:12px}
   .where{margin-top:16px;background:#111827;border:1px solid #27272a;border-radius:14px;padding:16px} .where .hint{color:#bcbcc6;font-size:13px;margin:0} .where h2{margin:0 0 4px;font-size:17px} .where .w{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid #1f2430} .where .w small{display:block;color:#bcbcc6;font-size:12.5px} .where .mt{text-align:right;max-width:45%} .where .mt b{color:#fbbf24;font-size:13.5px}
   .modal .pl input[type=checkbox], .pl input[type=checkbox]{width:18px;height:18px;min-width:18px;flex:none;padding:0;margin:0;accent-color:#fbbf24} .pr > span{min-width:0;flex:1}
+  .sg.inline{position:static;margin-top:6px;max-height:190px;box-shadow:none} .modal{overflow-y:auto}
   .sgw{position:relative} .sg{position:absolute;z-index:60;left:0;right:0;top:calc(100% + 6px);margin:0;padding:5px;list-style:none;max-height:280px;overflow:auto;background:#141a26;border:1px solid #3f3f46;border-radius:10px;box-shadow:0 14px 34px rgb(0 0 0 / .55);scrollbar-width:thin}
   .sg li{padding:8px 10px;border-radius:7px;cursor:pointer;display:grid;gap:2px} .sg li .m{font-weight:600;color:#f4f4f5} .sg li small{color:#a1a1aa;font-size:12px} .sg li:hover,.sg li.act{background:#262d3d}
   .cal{position:absolute;z-index:70;left:0;top:calc(100% + 6px);width:292px;max-width:92vw;background:#141a26;border:1px solid #3f3f46;border-radius:12px;padding:10px;box-shadow:0 14px 34px rgb(0 0 0 / .55)} .cal .ch{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px} .cal .ch b{font-size:14px}
@@ -1006,9 +1007,9 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
   }
 
   /* themed autosuggest: fetch(text) -> Promise<array>; label(x) -> string (or [main, sub]); onPick(x) */
-  function suggest(input, fetchFn, label, onPick) {
+  function suggest(input, fetchFn, label, onPick, inline) {
     var wrap = el("div", "sgw"); input.parentNode.insertBefore(wrap, input); wrap.appendChild(input);
-    var ul = el("ul", "sg"); ul.setAttribute("role", "listbox"); ul.hidden = true; wrap.appendChild(ul);
+    var ul = el("ul", "sg" + (inline ? " inline" : "")); ul.setAttribute("role", "listbox"); ul.hidden = true; wrap.appendChild(ul);
     input.setAttribute("role", "combobox"); input.setAttribute("aria-autocomplete", "list"); input.setAttribute("aria-expanded", "false");
     var data = [], act = -1, tmr = null, seq = 0;
     function close() { ul.hidden = true; input.setAttribute("aria-expanded", "false"); act = -1; }
@@ -1199,11 +1200,11 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
       return api("/api/show-suggest?q=" + encodeURIComponent(q) + "&zip=" + encodeURIComponent(z) + "&radius=" + encodeURIComponent(rI.value || 100), "GET").then(function (r) {
         hint.textContent = r.items.length ? "Pick one to fill in the name and date." : (r.zip ? "No listed shows match. Type your own and we'll use that." : "Add your ZIP above to see shows near you."); return r.items; });
     }, function (x) { function fd(v) { var m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(v || ""); return m ? new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : v; } var a = fd(x.start_date), b = x.end_date && x.end_date !== x.start_date ? " – " + fd(x.end_date) : ""; return [x.name, a + b + " · " + (x.city || "") + (x.state ? ", " + x.state : "") + (x.distance_mi != null ? " · " + Math.round(x.distance_mi) + " mi" : "") + " · " + (SITE_NAME[x.site] || x.site) + (x.unconfirmed ? " · date unconfirmed" : "")]; },
-      function (x) { picked = x; nI.value = x.name; dp.set(x.start_date); });
+      function (x) { picked = x; nI.value = x.name; dp.set(x.start_date); hint.textContent = "Filled in from the listing. Change anything you like."; }, true);
     zI.addEventListener("change", function () { sg.refresh(); }); nI.addEventListener("input", function () { picked = null; });
     var row = el("div", "row"); row.style.marginTop = "14px"; var c = el("button", "ghost", "Cancel"), ok = el("button", null, "Add");
     function close() { m.remove(); } c.onclick = close; m.onclick = function (e) { if (e.target === m) close(); };
-    ok.onclick = function () { var nm = nI.value.trim(); if (!nm) { nI.focus(); return; }
+    ok.onclick = function () { var nm = nI.value.trim(); if (!nm) { hint.textContent = "Enter a show name first."; hint.style.color = "#fca5a5"; nI.focus(); return; }
       var s = { id: "log_show_" + uid(), kind: "show", name: nm.slice(0, 120), date: d.querySelector("input").dataset.iso || "", fee: 0, travel: 0, t: Date.now() };
       if (picked) { s.site = picked.site; s.ref = picked.id; s.city = [picked.city, picked.state].filter(Boolean).join(", "); }
       logs.push(s); openShow = s.id; saveLogs(); close(); renderShows(); };
