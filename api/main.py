@@ -64,7 +64,7 @@ async def security_headers(request: Request, call_next):
     resp.headers.setdefault("Permissions-Policy", "camera=(self), geolocation=(), microphone=()")
     resp.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
     # pages use inline scripts/styles by design; everything else is locked to this origin
-    resp.headers.setdefault("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+    resp.headers.setdefault("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
     return resp
 
 
@@ -965,14 +965,15 @@ def trip(req: Request, zip: str = "", radius: int = 100, date_from: str = "", da
             with urllib.request.urlopen(urllib.request.Request(f"https://{site}/api/search?{qs}", headers={"User-Agent": "collectandcrawl-trip/1.0"}), timeout=15) as r:
                 d = json.load(r)
             return site, [{"site": site, "id": h["id"], "name": h["name"], "start_date": h["start_date"], "end_date": h.get("end_date"), "city": h.get("city"), "state": h.get("state_abbrev"),
-                           "venue": h.get("venue"), "distance_mi": h.get("distance_mi"), "unconfirmed": h.get("source") == "listing"} for h in d.get("hits", [])], d.get("total", 0), True
+                           "venue": h.get("venue"), "lat": h.get("lat"), "lon": h.get("lon"), "distance_mi": h.get("distance_mi"), "unconfirmed": h.get("source") == "listing"} for h in d.get("hits", [])], d.get("total", 0), True, d.get("center")
         except Exception as e:
             log.error("trip %s failed: %s", site, type(e).__name__)
-            return site, [], 0, False
+            return site, [], 0, False, None
     with cf.ThreadPoolExecutor(5) as ex:
         res = list(ex.map(one, SS_SITES))
-    items = sorted([h for _, part, _, _ in res for h in part], key=lambda h: (h["start_date"], h.get("distance_mi") or 0))
-    out = {"zip": zip, "radius": radius, "from": d0.isoformat(), "to": d1.isoformat(), "items": items, "failed": [s for s, _, _, ok in res if not ok], "truncated": [s for s, part, tot, _ in res if tot > len(part)]}
+    center = next((r[4] for r in res if r[4]), None)
+    items = sorted([h for r in res for h in r[1]], key=lambda h: (h["start_date"], h.get("distance_mi") or 0))
+    out = {"zip": zip, "radius": radius, "from": d0.isoformat(), "to": d1.isoformat(), "center": center, "items": items, "failed": [r[0] for r in res if not r[3]], "truncated": [r[0] for r in res if r[2] > len(r[1])]}
     if not out["failed"]:
         if len(_TRIP_CACHE) > 300:
             _TRIP_CACHE.clear()
@@ -1239,7 +1240,7 @@ def health():
 
 
 # ───────────── static pages ─────────────
-PAGES = {"about": "about.html", "manifest.webmanifest": "manifest.webmanifest", "sw.js": "sw.js", "icon-192.png": "icon-192.png", "icon-512.png": "icon-512.png", "apple-touch-icon.png": "apple-touch-icon.png", "feedback": "feedback.html", "admin": "admin.html", "connect": "connect.html", "privacy": "privacy.html", "how-it-works": "privacy.html", "": "index.html", "index.html": "index.html", "collection.html": "collection.html", "favicon.svg": "favicon.svg", "og.png": "og.png", "suggest": "suggest.html", "trip": "trip.html"}
+PAGES = {"about": "about.html", "manifest.webmanifest": "manifest.webmanifest", "sw.js": "sw.js", "icon-192.png": "icon-192.png", "icon-512.png": "icon-512.png", "apple-touch-icon.png": "apple-touch-icon.png", "feedback": "feedback.html", "admin": "admin.html", "connect": "connect.html", "privacy": "privacy.html", "how-it-works": "privacy.html", "": "index.html", "index.html": "index.html", "collection.html": "collection.html", "favicon.svg": "favicon.svg", "og.png": "og.png", "suggest": "suggest.html", "trip": "trip.html", "leaflet/leaflet.js": "leaflet/leaflet.js", "leaflet/leaflet.css": "leaflet/leaflet.css"}
 
 
 # ───────────── monthly freshness report ─────────────
@@ -1316,6 +1317,6 @@ def static(path: str, req: Request):
             raise HTTPException(404, "Not found")
     if not f:
         raise HTTPException(404, "Not found")
-    types = {".webmanifest": "application/manifest+json", ".js": "text/javascript"}
+    types = {".webmanifest": "application/manifest+json", ".js": "text/javascript", ".css": "text/css"}
     return FileResponse(ROOT / f, media_type=types.get(Path(f).suffix), headers={"Cache-Control": "no-cache"})
 

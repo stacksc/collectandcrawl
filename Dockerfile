@@ -5,6 +5,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY api ./api
 COPY index.html collection.html connect.html privacy.html admin.html feedback.html suggest.html trip.html about.html favicon.svg manifest.webmanifest sw.js icon-192.png icon-512.png apple-touch-icon.png og.png ./
+COPY leaflet ./leaflet
 RUN useradd -u 10001 -m app && mkdir -p /data && chown app /data
 USER app
 EXPOSE 8080
