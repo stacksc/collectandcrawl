@@ -583,9 +583,9 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
     if (typeof it.signed === "boolean") return it.signed;
     var t = [it.name, it.detail, it.cond, it.notes].join(" ");
     if (/\b(not signed|unsigned)\b/i.test(t)) return false;
-    if (/\b(signed|auto|autograph|autographs|autographed|coa|jsa|hologram|psa\/dna|authentic|authentication|encapsulated|bas|inscribed)\b/i.test(t)) return true;
-    if (/\b(psa|bgs|bccg|sgc|cgc|bvg|beckett)\s*\d/i.test(it.cond || "")) return false;
-    return /autograph/i.test((it.cat || []).join(" "));
+    if (/\b(signed|auto|autograph|autographs|autographed|coa|jsa|hologram|psa\/dna|authentic|authentication|encapsulated|bas|inscribed|pristine|it-\d+)\b/i.test(t)) return true;
+    if (/autograph/i.test((it.cat || []).join(" "))) return true;   // filed under Autograph Cards: signed, even when the slab shows a plain grade like BGS 9
+    return false;
   }
   function priceLinks(it) {
     var q = priceQuery(it.name, it.detail, it.cond); if (!q) return [];
