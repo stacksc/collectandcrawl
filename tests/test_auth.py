@@ -334,3 +334,17 @@ def test_crawl_find_validation():
     with TestClient(main.app) as c:
         assert c.get("/api/crawl-find?site=evil.com&zip=43215").status_code == 400
         assert c.get("/api/crawl-find?site=cardcrawl.cloud&zip=abc").status_code == 400
+
+
+def test_organize_page_is_served():
+    with TestClient(main.app) as c:
+        r = c.get("/organize")
+        assert r.status_code == 200 and "Organize" in r.text and "text/x-cc-cards" in r.text
+
+
+def test_every_served_page_is_copied_into_the_image():
+    """The Dockerfile copies pages by name, so a page added to PAGES but not to the Dockerfile works locally and 500s when deployed."""
+    from pathlib import Path
+    docker = (Path(__file__).resolve().parent.parent / "Dockerfile").read_text()
+    missing = sorted({f for f in main.PAGES.values() if f.endswith(".html") and f not in docker})
+    assert not missing, f"add to the Dockerfile COPY line: {missing}"

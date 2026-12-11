@@ -88,6 +88,7 @@
   .qa{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 12px;font-size:15px;color:#a1a1aa} .qa button{padding:7px 11px;font-size:15px} .qa .hint{font-size:14px;color:#9ca3af}
   .imp label{margin:10px 0 3px} .imp .pv{font-size:14px;color:#a1a1aa;background:#0b0f17;border:1px solid #27272a;border-radius:8px;padding:8px;margin-top:10px;overflow:auto;white-space:nowrap}
   .modal .imp{max-width:520px;max-height:92vh;overflow:auto}
+
 .chartbox{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;margin:0 0 18px} .chartbox[hidden]{display:none}
 .cc{background:#111827;border:1px solid #27272a;border-radius:12px;padding:12px 14px} .cc h3{margin:0 0 8px;font-size:15px;color:#d4d4d8;font-weight:600} .cc svg{width:100%;height:auto;display:block} .cc .lg{display:flex;gap:12px;font-size:13px;color:#a1a1aa;margin-top:6px}
 .cc .lg i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:-1px} .cc .hb{display:grid;grid-template-columns:110px 1fr auto;gap:8px;align-items:center;font-size:14px;margin:5px 0;color:#d4d4d8} .cc .hb u{display:block;height:8px;border-radius:4px;background:#fbbf24;text-decoration:none}
@@ -216,16 +217,17 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
   <div id="pane-crawls" hidden></div>
   <div id="pane-work"><div id="shows" hidden></div><div id="hunt" hidden></div></div>
   <div id="pane-inv">
-  <div id="welcome" class="acct" hidden><b>Welcome. Start by adding something you own or want.</b><div class="note" style="margin:6px 0 0">Fill in the form below (just a name is enough), or use “Snap” to photograph an item. Everything stays on this device unless you sign in.</div></div>
+  <div id="welcome" class="acct" hidden><b>Welcome. Start by adding something you own or want.</b><div class="note" style="margin:6px 0 0">Fill in the form below (just a name is enough), or use “New from camera” or “New from photos” to start items from pictures. Everything stays on this device unless you sign in.</div></div>
   <div class="stats" id="stats"></div>
   <div id="charts" class="chartbox" hidden></div>
 
   <div id="drafts" class="acct" hidden></div>
   <form id="f" autocomplete="off">
     <div class="fh"><h2>Add an item</h2><div class="qa">
-      <button type="button" class="ghost sm" id="snap"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13.5" r="3.5"/></svg>Snap</button>
-      <button type="button" class="ghost sm" id="many" title="Pick several photos and turn each into an item"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-5 4 4 3-3 4 4"/></svg>Add from photos</button>
+      <button type="button" class="ghost sm" id="snap" title="Take a photo and start a new item from it"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13.5" r="3.5"/></svg>New from camera</button>
+      <button type="button" class="ghost sm" id="many" title="Pick several photos and turn each into its own new item"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-5 4 4 3-3 4 4"/></svg>New from photos</button>
       <button type="button" class="ghost sm" id="fold" title="Import a whole folder of photos"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2H10l2 2.5h6.5a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>Import folder</button>
+      <button type="button" class="ghost sm" id="bulk" title="Build categories as a diagram and drop photos into them"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><path d="M17 14v6M14 17h6"/></svg>Organize &amp; bulk add</button>
     </div><input type="file" id="foldf" webkitdirectory multiple hidden /><input type="file" id="snapf" accept="image/*" capture="environment" hidden /><input type="file" id="manyf" accept="image/*" multiple hidden /></div>
     <div class="grid fg">
       <div class="s2"><label for="hobby">Hobby</label><select id="hobby"></select></div>
@@ -238,7 +240,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
       <div class="s2"><label for="status">Status</label><select id="status"><option value="own">Own it</option><option value="want">Want it</option></select></div>
     </div>
     <div class="ph"><label>Photos</label>
-      <div class="row" style="align-items:center"><button type="button" class="ghost sm" id="camb"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13.5" r="3.5"/></svg>Take photo</button><button type="button" class="ghost sm" id="pickb"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-5 4 4 3-3 4 4"/></svg>Choose photos</button><button type="button" class="ghost sm" id="ident" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></svg>Identify from photo</button><span id="pmsg" class="note" style="margin:0;flex:2 1 160px"></span></div>
+      <div class="row" style="align-items:center"><button type="button" class="ghost sm" id="camb" title="Attach a camera photo to the item in this form"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13.5" r="3.5"/></svg>Add photo to this item</button><button type="button" class="ghost sm" id="pickb" title="Attach photos from your device to the item in this form"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-5 4 4 3-3 4 4"/></svg>Choose photos for this item</button><button type="button" class="ghost sm" id="ident" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></svg>Identify from photo</button><span id="pmsg" class="note" style="margin:0;flex:2 1 160px"></span></div>
       <input type="file" id="cam" accept="image/*" capture="environment" hidden /><input type="file" id="pick" accept="image/*" multiple hidden />
       <div id="staged"></div></div>
     <div style="margin-top:10px"><label for="notes">Notes</label><textarea id="notes" maxlength="400" placeholder="where you bought it, what to look for…"></textarea></div>
@@ -400,7 +402,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
     return items.filter(function (i) {
       if (h && i.hobby !== h) return false;
       if (s && i.status !== s) return false;
-      if (q && (i.name + " " + i.detail + " " + i.cond + " " + i.notes).toLowerCase().indexOf(q) < 0) return false;
+      if (q && (i.name + " " + i.detail + " " + i.cond + " " + i.notes + " " + (i.cat || []).join(" ")).toLowerCase().indexOf(q) < 0) return false;
       return true;
     });
   }
@@ -505,6 +507,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
       }
       tr.appendChild(ph);
       var t = el("td"); var nm = el("div", null, i.name); nm.style.fontWeight = "600"; t.appendChild(nm);
+      if (i.cat && i.cat.length) { var cp = el("div", null, i.cat.join(" \u203A ")); cp.style.cssText = "margin:2px 0 0;font-size:13px;color:#fbbf24;opacity:.85"; t.appendChild(cp); }
       if (i.detail) { var d1 = el("div", null, i.detail); d1.style.cssText = "margin:2px 0 0;font-size:14px;color:#a1a1aa"; t.appendChild(d1); }
       if (i.notes) { var d2 = el("div", null, i.notes); d2.style.cssText = "margin:2px 0 0;font-size:14px;color:#9ca3af"; t.appendChild(d2); }
       tr.appendChild(t);
@@ -819,6 +822,8 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
       p.then(function () { save(); render(); close(); notify("Imported " + done + " item" + (done === 1 ? "" : "s") + " from the folder."); });
     };
   }
+
+  $("bulk").onclick = function () { location.href = "/organize"; };
   $("fold").onclick = function () { $("foldf").click(); };
   $("foldf").onchange = function () { var files = Array.prototype.slice.call(this.files); this.value = ""; if (!files.length) return; var plan = planFolder(files); if (!plan.rows.length) { notify("No photos found in that folder."); return; } folderDialog(plan); };
 
