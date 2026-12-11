@@ -420,6 +420,20 @@
     grid.scrollTop = keepTop; bar();
   }
 
+  /* stay in step with My collection: when the collection changes in another tab (or this tab regains focus), re-read it */
+  function reloadFromStorage() {
+    if (busy) return;
+    var fresh = [], ex = [];
+    try { fresh = JSON.parse(localStorage.getItem(KEY) || "[]"); } catch (e) { fresh = []; } if (!Array.isArray(fresh)) fresh = [];
+    fresh.forEach(function (i) { if (!Array.isArray(i.photos)) i.photos = []; });
+    try { var xa = JSON.parse(localStorage.getItem(OKEY) || "[]"); if (Array.isArray(xa)) ex = xa.filter(function (p) { return Array.isArray(p) && p.length >= 1 && p.length <= MAXLEN && HOBBIES[p[0]] && p.every(function (s) { return typeof s === "string" && s && s.length <= 40; }); }); } catch (e) { ex = []; }
+    if (JSON.stringify(fresh) === JSON.stringify(items) && JSON.stringify(ex) === JSON.stringify(extra)) return;
+    items = fresh; extra = ex; selCards = {}; traySel = {}; draw();
+  }
+  window.addEventListener("storage", function (e) { if (e.key === KEY || e.key === OKEY || e.key === null) reloadFromStorage(); });
+  window.addEventListener("focus", reloadFromStorage);
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") reloadFromStorage(); });
+
   $("expand").onclick = function () { collapsed = {}; draw(); };
   $("collapse").onclick = function () { (function walk(n) { n.kids.forEach(function (k) { if (k.kids.length) collapsed[K(k.path)] = true; walk(k); }); })(tree); draw(); };
   // dropping files anywhere that is not a box does nothing (and does not make the browser open the photo)
