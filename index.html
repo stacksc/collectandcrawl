@@ -76,6 +76,18 @@
   .xplore p { margin:0; color:#b6bcc8; font-size:15px; line-height:1.5; }
   .xplore .go { flex:none; margin-left:auto; padding:9px 16px; border:1px solid var(--cyan); border-radius:999px; color:var(--cyan); font-weight:700; font-size:15px; white-space:nowrap; }
   .xplore:hover .go, .xplore:focus-visible .go { background:var(--cyan); color:#06161b; }
+  /* clouds drifting slowly behind the Cloud Explorer card (decorative; still when reduced motion is on) */
+  .xwrap { position:relative; width:min(760px,92vw); margin:34px auto 0; border-radius:18px; overflow:hidden; isolation:isolate; }
+  .xwrap .xplore { position:relative; z-index:1; margin:0 auto; background:linear-gradient(135deg,#10222bb3,#0f1722a6 70%); -webkit-backdrop-filter:blur(7px) saturate(1.2); backdrop-filter:blur(7px) saturate(1.2); }
+  .cloud { position:absolute; left:-200px; fill:var(--cyan); pointer-events:none; z-index:0; height:auto; filter:blur(1.2px); transition:opacity .4s; animation:drift linear infinite; }
+  .c1 { top:4%;    width:130px; opacity:.34; animation-duration:40s; }
+  .c2 { top:46%;   width:100px; opacity:.28; animation-duration:54s; animation-delay:-22s; }
+  .c3 { bottom:2%; width:84px;  opacity:.26; animation-duration:48s; animation-delay:-34s; }
+  .c4 { top:18%;   width:170px; opacity:.16; animation-duration:86s; animation-delay:-12s; }
+  .xwrap:hover .cloud { opacity:.45; }
+  .xwrap .xplore:hover, .xwrap .xplore:focus-visible { transform:none; }
+  @keyframes drift { from { transform:translateX(0); } to { transform:translateX(calc(min(760px,92vw) + 400px)); } }
+  @media (prefers-reduced-motion:reduce) { .cloud { animation:none; } .c1 { transform:translateX(300px); } .c2 { transform:translateX(620px); } .c3 { transform:translateX(450px); } .c4 { transform:translateX(380px); } }
   @media (max-width:640px) { .xplore { flex-direction:column; align-items:flex-start; gap:14px; padding:18px; } .xplore .go { margin-left:0; } }
   /* hover/focus: the icon grows big, spins, shrinks back, and repeats while you stay on it (CSS only; off for reduced motion) */
   .node text.ini, .node circle.dot { transform-box:fill-box; transform-origin:center; }
@@ -153,6 +165,7 @@
   <a class="card live" href="https://comiccrawl.cloud/?from=collectandcrawl.cloud"><b>ComicCrawl</b><small>Comic book shows and conventions near you</small></a>
 </section>
 
+<div class="xwrap"><svg class="cloud c1" viewBox="0 0 112 64" aria-hidden="true"><path d="M28 58 C12 58 4 46 8 36 C11 27 20 24 27 25 C29 12 42 4 56 6 C68 8 76 16 78 24 C92 20 106 30 104 44 C103 53 96 58 86 58 Z"/></svg><svg class="cloud c2" viewBox="0 0 112 64" aria-hidden="true"><path d="M28 58 C12 58 4 46 8 36 C11 27 20 24 27 25 C29 12 42 4 56 6 C68 8 76 16 78 24 C92 20 106 30 104 44 C103 53 96 58 86 58 Z"/></svg><svg class="cloud c3" viewBox="0 0 112 64" aria-hidden="true"><path d="M28 58 C12 58 4 46 8 36 C11 27 20 24 27 25 C29 12 42 4 56 6 C68 8 76 16 78 24 C92 20 106 30 104 44 C103 53 96 58 86 58 Z"/></svg><svg class="cloud c4" viewBox="0 0 112 64" aria-hidden="true"><path d="M28 58 C12 58 4 46 8 36 C11 27 20 24 27 25 C29 12 42 4 56 6 C68 8 76 16 78 24 C92 20 106 30 104 44 C103 53 96 58 86 58 Z"/></svg>
 <a class="xplore" href="https://cloudexplorer.fly.dev/" aria-label="Cloud Explorer: compare the command lines of the major clouds">
   <span class="glyph" aria-hidden="true">&gt;_</span>
   <span>
@@ -162,6 +175,7 @@
   </span>
   <span class="go">Try it &rarr;</span>
 </a>
+</div>
 
 <footer>Each branch is a free crawler: accounts are optional, there are no ads, and visits are counted without cookies or personal data. Each one only shows you where things are. Dates and details change, so confirm before you go.</footer>
 <p style="text-align:center;font-size:15px;margin:24px 0"><a href="/trip" style="color:#bcbcc6">Plan a trip</a> · <a href="/suggest" style="color:#bcbcc6">Suggest a show</a> · <a href="/about" style="color:#bcbcc6">About</a> · <a href="/privacy" style="color:#bcbcc6">How it works &amp; privacy</a></p>
