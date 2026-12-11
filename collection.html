@@ -203,7 +203,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
 </head>
 <body>
 <div class="wrap" role="main">
-  <div class="top"><a class="home" href="/">Collect <span>&amp;</span> Crawl</a><nav class="tnav" aria-label="Site"><a href="/">All crawlers</a><a href="/trip">Plan a trip</a></nav></div>
+  <div class="top"><a class="home" href="/">Collect <span>&amp;</span> Crawl</a><nav class="tnav" aria-label="Site"><a href="/">All crawlers</a><a href="/trip">Plan a trip</a><a href="/record">Record a trip</a></nav></div>
   <h1>My collection</h1>
   <p class="sub">What you own and what you're hunting, across every hobby. It stays on this device unless you sign in to sync it across your devices.</p>
 
@@ -1007,6 +1007,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
   var SITE_NAME = { "cardcrawl.cloud": "CardCrawl", "recordcrawl.cloud": "RecordCrawl", "bladecrawl.cloud": "BladeCrawl", "coincrawl.cloud": "CoinCrawl", "comiccrawl.cloud": "ComicCrawl" };
 
   var tab = (["work", "calc", "crawls"].indexOf(localStorage.getItem("collectandcrawl.tab")) >= 0 ? localStorage.getItem("collectandcrawl.tab") : "inv");
+  if (location.hash === "#crawls") tab = "crawls";
   if (action === "calc" && tab === "work") tab = "calc"; if (action !== "calc" && tab === "calc") tab = "work";
   /* Profit calculator: pick owned items, set a sell price, see gain/loss. Nothing here changes your items. */
   var calcSel = {}, calcPrice = {}, calcFee = parseFloat(localStorage.getItem("cc.calc.fee") || "0") || 0;
@@ -1148,18 +1149,18 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
     renderInsights(root, own, function () { return own.filter(function (i) { return calcSel[i.id] && !isNaN(parseFloat(calcPrice[i.id])); }).map(function (i) { return { name: i.name, detail: i.detail, cond: i.cond, qty: i.qty || 1, price: parseFloat(calcPrice[i.id]) }; }); });
   }
   // ---------- My crawls: a private journal of places you have been (saved on your account) ----------
-  var vAdding = false, vFound = null, vForm = { site: "cardcrawl.cloud", zip: "", radius: "50", q: "" }, visits = null, vFilter = "all", vMap = null, vLayer = null, VCOL = { "cardcrawl.cloud": "#fbbf24", "recordcrawl.cloud": "#67e8f9", "bladecrawl.cloud": "#f87171", "coincrawl.cloud": "#a3e635", "comiccrawl.cloud": "#c084fc", "hauntings.cloud": "#e879f9" };
+  var visits = null, vFilter = "all", vMap = null, vLayer = null, VCOL = { "cardcrawl.cloud": "#fbbf24", "recordcrawl.cloud": "#67e8f9", "bladecrawl.cloud": "#f87171", "coincrawl.cloud": "#a3e635", "comiccrawl.cloud": "#c084fc", "hauntings.cloud": "#e5e7eb" };
   var VNAME = { "cardcrawl.cloud": "CardCrawl", "recordcrawl.cloud": "RecordCrawl", "bladecrawl.cloud": "BladeCrawl", "coincrawl.cloud": "CoinCrawl", "comiccrawl.cloud": "ComicCrawl", "hauntings.cloud": "Hauntings" };
   function renderCrawls() {
     var root = $("pane-crawls"); root.textContent = "";
-    var card = el("div", "hunt"); card.appendChild(el("h2", null, "My crawls"));
-    card.appendChild(el("p", "hint", "Every show and haunting you've been to, with your own notes. Tap \u201cI went here\u201d on any crawler site to add one. Only you can see this."));
+    var card = el("div", "hunt"), head = el("div"); head.style.cssText = "display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap";
+    head.appendChild(el("h2", null, "My crawls")); head.firstChild.style.margin = "0"; card.appendChild(head);
     root.appendChild(card);
-    if (!meta.email) { card.appendChild(el("p", "hint", "Sign in to keep a journal of the places you've been.")).style.marginTop = "12px"; return; }
-    if (visits === null) { card.appendChild(el("p", "hint", "Loading\u2026")).style.marginTop = "12px"; api("/api/visits", "GET").then(function (d) { visits = d.visits || []; if (tab === "crawls") renderCrawls(); }).catch(function () { visits = []; if (tab === "crawls") renderCrawls(); }); return; }
-    var rb = el("button", null, vAdding ? "Close" : "+ Record a crawl"); rb.type = "button"; rb.style.marginTop = "12px"; if (vAdding) rb.className = "ghost"; rb.onclick = function () { vAdding = !vAdding; renderCrawls(); }; card.appendChild(rb);
-    if (vAdding) card.appendChild(recordPanel());
-    if (!visits.length) { if (!vAdding) { var e = el("p", "hint", "Nothing here yet. Tap Record a crawl, or open a show or haunted place on any crawler and tap \u201cI went here\u201d."); e.style.marginTop = "12px"; card.appendChild(e); } return; }
+    if (!meta.email) { card.appendChild(el("p", "hint", "Sign in to keep a journal of the places you've been.")).style.marginTop = "10px"; return; }
+    if (visits === null) { card.appendChild(el("p", "hint", "Loading\u2026")).style.marginTop = "10px"; api("/api/visits", "GET").then(function (d) { visits = d.visits || []; if (tab === "crawls") renderCrawls(); }).catch(function () { visits = []; if (tab === "crawls") renderCrawls(); }); return; }
+    var rb = el("a", "btn sm", "+ Record a trip"); rb.href = "/record"; rb.style.textDecoration = "none"; head.appendChild(rb);
+    var intro = el("p", "hint", "Every show and haunting you've been to, with your own notes. Tap \u201cI went here\u201d on any crawler site, or use Record a trip. Only you can see this."); intro.style.marginTop = "6px"; card.appendChild(intro);
+    if (!visits.length) { var e = el("p", "hint", "Nothing here yet. Tap Record a trip to add your first."); e.style.marginTop = "10px"; card.appendChild(e); return; }
     var sites = {}; visits.forEach(function (v) { sites[v.site] = (sites[v.site] || 0) + 1; });
     var fl = el("div", "cfilter"); [["all", "All (" + visits.length + ")"]].concat(Object.keys(sites).sort().map(function (k) { return [k, (VNAME[k] || k) + " (" + sites[k] + ")"]; })).forEach(function (x) {
       var b = el("button", null, x[1]); b.type = "button"; b.setAttribute("aria-pressed", String(vFilter === x[0])); b.onclick = function () { vFilter = x[0]; renderCrawls(); }; fl.appendChild(b); });
@@ -1181,48 +1182,6 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
     }
     shown.forEach(function (v) { root.appendChild(visitCard(v)); });
   }
-  function vKey(site, id) { return (site + ":" + id).replace(/[^A-Za-z0-9._:-]/g, "-").slice(0, 80); }
-  function recordPanel() {
-    var box = el("div"); box.style.cssText = "margin-top:12px;padding:14px;border:1px solid #3a3f4d;border-radius:12px;background:#0b0f17;display:grid;gap:10px";
-    box.appendChild(el("b", null, "Where did you go?"));
-    box.appendChild(el("p", "hint", "Pick a crawler and your ZIP. Shows from the last two months and hauntings near you will appear; tap one to add it. Older shows aren't listed."));
-    var sel = el("select"); sel.setAttribute("aria-label", "Crawler"); Object.keys(VNAME).forEach(function (k) { var o = el("option", null, VNAME[k]); o.value = k; if (vForm.site === k) o.selected = true; sel.appendChild(o); });
-    var zip = el("input"); zip.type = "text"; zip.inputMode = "numeric"; zip.maxLength = 5; zip.placeholder = "ZIP code"; zip.setAttribute("aria-label", "ZIP code"); zip.value = vForm.zip || localStorage.getItem(ZK) || "";
-    var rad = el("select"); rad.setAttribute("aria-label", "Distance"); [["25", "within 25 mi"], ["50", "within 50 mi"], ["100", "within 100 mi"], ["250", "within 250 mi"]].forEach(function (o) { var op = el("option", null, o[1]); op.value = o[0]; if (vForm.radius === o[0]) op.selected = true; rad.appendChild(op); });
-    var nm = el("input"); nm.type = "text"; nm.maxLength = 60; nm.placeholder = "Name (optional)"; nm.setAttribute("aria-label", "Name filter"); nm.value = vForm.q;
-    var row = el("div"); row.style.cssText = "display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px"; [sel, zip, rad, nm].forEach(function (x) { row.appendChild(x); }); box.appendChild(row);
-    var go = el("button", null, "Search"); go.type = "button"; go.style.justifySelf = "start"; box.appendChild(go);
-    var out = el("div"); box.appendChild(out);
-    function draw() {
-      out.textContent = ""; if (!vFound) return;
-      if (vFound.error) { out.appendChild(el("p", "hint", vFound.error)); return; }
-      if (!vFound.items.length) { out.appendChild(el("p", "hint", vForm.site === "hauntings.cloud" ? "No hauntings found there. Try a bigger distance." : "No shows found there in the last two months or this week. Try a bigger distance.")); return; }
-      vFound.items.forEach(function (it) {
-        var k = vKey(it.site, it.id), have = visits.some(function (v) { return v.key === k; });
-        var r = el("div"); r.style.cssText = "display:flex;justify-content:space-between;gap:10px;align-items:center;padding:8px 0;border-top:1px solid #27272a";
-        var lf = el("div"); lf.appendChild(el("b", null, it.name)); lf.firstChild.style.fontSize = "15px";
-        var sm = el("small", null, [it.place, it.start_date ? (it.end_date && it.end_date !== it.start_date ? it.start_date + " to " + it.end_date : it.start_date) : "", it.distance_mi != null ? Math.round(it.distance_mi) + " mi" : ""].filter(Boolean).join(" \u00b7 ")); sm.style.cssText = "display:block;color:#bcbcc6;font-size:13px"; lf.appendChild(sm);
-        var b = el("button", have ? "ghost sm" : "sm", have ? "Added \u2713" : "I went here"); b.type = "button"; b.disabled = have; b.style.flex = "none";
-        b.onclick = function () {
-          b.disabled = true; var today = new Date().toISOString().slice(0, 10), when = it.end_date ? (it.end_date < today ? it.end_date : (it.start_date && it.start_date <= today ? today : today)) : today;
-          var body = { site: it.site, name: it.name, place: it.place, url: it.url, visited: when }; if (it.lat != null) { body.lat = it.lat; body.lon = it.lon; }
-          api("/api/visits/" + encodeURIComponent(k), "PUT", body).then(function () { return api("/api/visits", "GET"); }).then(function (d) { visits = d.visits || []; renderCrawls(); }).catch(function () { b.disabled = false; notify("Couldn't add that. Check your connection and try again."); });
-        };
-        r.appendChild(lf); r.appendChild(b); out.appendChild(r);
-      });
-      if (vFound.total > vFound.items.length) out.appendChild(el("p", "hint", "Showing the closest " + vFound.items.length + " of " + vFound.total + ". Use the name box to narrow it down."));
-    }
-    function search() {
-      var z = zip.value.trim(); vForm = { site: sel.value, zip: z, radius: rad.value, q: nm.value.trim() };
-      if (!/^\d{5}$/.test(z)) { vFound = { error: "Enter a 5-digit ZIP code." }; draw(); return; }
-      try { localStorage.setItem(ZK, z); } catch (e) {}
-      go.disabled = true; out.textContent = ""; out.appendChild(el("p", "hint", "Searching\u2026"));
-      api("/api/crawl-find?site=" + encodeURIComponent(vForm.site) + "&zip=" + z + "&radius=" + vForm.radius + (vForm.q ? "&q=" + encodeURIComponent(vForm.q) : ""), "GET")
-        .then(function (d) { vFound = d; }).catch(function (e) { vFound = { error: e.message || "That didn't work. Try again." }; }).then(function () { go.disabled = false; draw(); });
-    }
-    go.onclick = search; [zip, nm].forEach(function (x) { x.onkeydown = function (ev) { if (ev.key === "Enter") { ev.preventDefault(); search(); } }; });
-    draw(); return box;
-  }
   function visitCard(v) {
     var c = el("div", "visit"), top = el("div", "top"), lf = el("div");
     var nm = v.url ? el("a", null, v.name) : el("b", null, v.name); if (v.url) { nm.href = v.url; nm.target = "_blank"; nm.rel = "noopener"; nm.style.fontWeight = "700"; nm.style.fontSize = "16px"; nm.style.color = "#fbbf24"; }
@@ -1241,7 +1200,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
       api("/api/visits/" + encodeURIComponent(v.key), "PUT", body).then(function () { Object.assign(v, body); visits.sort(function (a, b) { return String(b.visited || "").localeCompare(String(a.visited || "")); }); renderCrawls(); }).catch(function () { sv.disabled = false; notify("Couldn't save that. Check your connection and try again."); });
     };
     cn.onclick = function () { ed.hidden = true; eb.hidden = false; };
-    row.appendChild(sv); row.appendChild(cn); ed.appendChild(dt); ed.appendChild(rt); ed.appendChild(nt); ed.appendChild(row); c.appendChild(ed);
+    row.appendChild(sv); row.appendChild(cn); ed.appendChild(dt); ed.appendChild(rt); skin(rt); ed.appendChild(nt); ed.appendChild(row); c.appendChild(ed);
     var act = el("div"); act.style.cssText = "margin-top:10px;display:flex;gap:8px";
     var eb = el("button", "ghost sm", "Edit"); eb.type = "button"; eb.onclick = function () { ed.hidden = false; eb.hidden = true; };
     var rm = el("button", "danger sm", "Remove"); rm.type = "button";
@@ -1504,7 +1463,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
   }
   var _draw = drawAcct; drawAcct = function () { _draw(); drawSettings(); };
   drawAcct();
-  api("/api/me", "GET").then(function (m) { api("/api/prefs", "GET").then(function (p) { if (p.mode && p.mode !== mode) setMode(p.mode, false, true); }).catch(function () {}); meta.email = m.email; aiOn = !!m.ai; isAdmin = !!m.admin; saveMeta(); drawAcct(); showIdent(); doSync(); }).catch(function (e) { if (e.status === 401 && meta.email) { meta.email = null; saveMeta(); drawAcct(); } });
+  api("/api/me", "GET").then(function (m) { api("/api/prefs", "GET").then(function (p) { if (p.mode && p.mode !== mode) setMode(p.mode, false, true); }).catch(function () {}); meta.email = m.email; aiOn = !!m.ai; isAdmin = !!m.admin; saveMeta(); drawAcct(); showIdent(); doSync(); if (tab === "crawls") renderCrawls(); }).catch(function (e) { if (e.status === 401 && meta.email) { meta.email = null; saveMeta(); drawAcct(); } });
   ['hobby', 'status', 'fh', 'fs'].forEach(function (id) { skin($(id)); });
   renderModebar(); renderTabs();
   render();

@@ -1,0 +1,91 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>Record a trip | Collect &amp; Crawl</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/leaflet/leaflet.css">
+<style>
+  html{background:#0b0f17} *{box-sizing:border-box} body{margin:0;min-height:100vh;color:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Helvetica,Arial,sans-serif;background:radial-gradient(ellipse 70% 38% at 50% 0%,#3b2a0c,#0b0f17 70%) no-repeat}
+  .wrap{max-width:820px;margin:0 auto;padding:30px 18px 70px} a{color:#fbbf24} h1{letter-spacing:-1px;margin:22px 0 6px} .sub{color:#bcbcc6;margin:0 0 20px;line-height:1.5}
+  label{display:block;font-size:13px;color:#d4d4dc;margin:0 0 5px} input{width:100%;background:#0a0e16;color:#f4f4f5;border:1px solid #6b7080;border-radius:10px;padding:11px 12px;font:inherit} input:focus,button:focus-visible{outline:2px solid #fbbf24;outline-offset:1px} ::placeholder{color:#9096a6}
+  [hidden]{display:none!important} button{font:inherit;cursor:pointer} .card{background:#111827;border:1px solid #27272a;border-radius:14px;padding:16px;margin-bottom:16px} .grid{display:grid;grid-template-columns:1fr 2fr;gap:14px;margin-bottom:14px} @media(max-width:560px){.grid{grid-template-columns:1fr}}
+  .chips{display:flex;flex-wrap:wrap;gap:8px} .chip{background:#0a0e16;color:#e4e4e7;border:1px solid #6b7080;border-radius:99px;padding:7px 14px;font-size:14px} .chip[aria-pressed=true]{background:#fbbf24;color:#1a1005;border-color:#fbbf24;font-weight:700}
+  .go{background:#fbbf24;color:#1a1005;border:0;border-radius:10px;padding:12px 22px;font-weight:700;margin-top:6px} .go:disabled{opacity:.6} #err{color:#f87171;font-size:14px;margin-top:10px}
+  .sgw{position:relative} .cal{position:absolute;z-index:70;left:0;top:calc(100% + 6px);width:292px;max-width:92vw;background:#141a26;border:1px solid #3f3f46;border-radius:12px;padding:10px;box-shadow:0 14px 34px rgb(0 0 0 / .55)} .cal .ch{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px} .cal .ch button{background:transparent;color:#f4f4f5;border:1px solid #6b7080;border-radius:8px;padding:4px 10px}
+  .cal .cg{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;text-align:center} .cal .dw{font-size:11px;color:#9ca3af;padding:3px 0} .cal .cg button{background:transparent;color:#e4e4e7;border:0;padding:7px 0;border-radius:8px;font-size:13px} .cal .cg button:hover{background:#262d3d} .cal .cg button.sel{background:#fbbf24;color:#1a1005;font-weight:700} .cal .cg button.td{box-shadow:inset 0 0 0 1px #fbbf24}
+  .wk{margin:22px 0 8px;font-size:14px;color:#fbbf24;font-weight:700;letter-spacing:.02em} .row{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid #1f2430} .row b{font-size:15.5px} .row small{display:block;color:#bcbcc6;font-size:13px;margin-top:2px} .row a{color:#f4f4f5;text-decoration:none} .row a:hover b{text-decoration:underline}
+  #map{position:relative;z-index:0;isolation:isolate;height:340px;border-radius:14px;border:1px solid #4d5160;margin:6px 0 14px;background:#0a0e16} .leaflet-container{font:inherit} .leaflet-popup-content-wrapper,.leaflet-popup-tip{background:#141a26;color:#f4f4f5} .leaflet-popup-content a{color:#fbbf24} .leaflet-popup-content small{color:#bcbcc6} .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:7px;vertical-align:0}
+  .row{cursor:pointer} .row:hover b{text-decoration:underline} .row:focus-visible{outline:2px solid #fbbf24;outline-offset:2px;border-radius:8px}
+  .sheetbg{position:fixed;inset:0;z-index:200;background:rgb(5 8 14 / .7);backdrop-filter:blur(3px);display:flex;align-items:flex-end;justify-content:center} @media(min-width:640px){.sheetbg{align-items:center}}
+  .sheet{background:#141a26;border:1px solid #4d5160;border-radius:16px 16px 0 0;padding:20px;width:100%;max-width:480px;max-height:92vh;overflow:auto;box-shadow:0 20px 50px rgb(0 0 0 / .6)} @media(min-width:640px){.sheet{border-radius:16px}}
+  .sheet h2{margin:0 0 4px;font-size:20px;letter-spacing:-.3px} .sheet .meta{color:#d4d4dc;font-size:14.5px;line-height:1.6;margin:8px 0 14px} .sheet .meta small{display:block;color:#bcbcc6}
+  .sheet .acts{display:grid;gap:8px} .sheet .acts button,.sheet .acts a{display:block;text-align:center;text-decoration:none;background:#0a0e16;color:#f4f4f5;border:1px solid #6b7080;border-radius:10px;padding:12px 14px;font-weight:600;font-size:15px} .sheet .acts .pri{background:#fbbf24;color:#1a1005;border-color:#fbbf24} .sheet .acts button:disabled{opacity:.6}
+  .sheet .x{float:right;background:transparent;border:1px solid #6b7080;color:#f4f4f5;border-radius:8px;padding:4px 10px;margin:-4px -4px 0 8px} .sheet .msg{min-height:20px;margin-top:10px;font-size:13.5px;color:#86efac}
+  .tag{display:inline-block;border:1px solid #4d5160;border-radius:99px;padding:1px 9px;font-size:11.5px;color:#d4d4dc;margin-left:6px;vertical-align:1px} .tag.u{border-color:#92400e;color:#fcd34d;background:#3b2a0c} .note{color:#bcbcc6;font-size:13px;margin-top:14px} .none{color:#bcbcc6;padding:18px 0}
+  @media(max-width:700px){input,select,textarea{font-size:16px!important}}
+  .maphint{color:#bcbcc6;font-size:13px;margin:-8px 0 14px} @media(max-width:700px){#map{height:300px}}
+</style>
+<style>
+  .hd{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap} .pill{display:inline-block;padding:8px 14px;border:1px solid #6b7080;border-radius:999px;color:#f4f4f5;text-decoration:none;font-size:14px;font-weight:600} .pill:hover,.pill:focus-visible{border-color:#fbbf24;color:#fbbf24}
+  .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:7px;vertical-align:0} .grp{margin:24px 0 4px;font-size:14px;font-weight:700;letter-spacing:.02em;display:flex;align-items:center}
+  .grp small{color:#bcbcc6;font-weight:500;margin-left:8px;font-size:13px} .rrow{display:flex;justify-content:space-between;gap:14px;align-items:center;padding:12px 0;border-top:1px solid #1f2430}
+  .rrow b{font-size:15.5px} .rrow small{display:block;color:#bcbcc6;font-size:13px;margin-top:2px} .rrow a{color:#f4f4f5;text-decoration:none} .rrow a:hover b{text-decoration:underline}
+  .add{flex:none;background:#fbbf24;color:#1a1005;border:0;border-radius:999px;padding:9px 16px;font-weight:700;font-size:14px} .add[disabled]{background:transparent;color:#bcbcc6;border:1px solid #6b7080;font-weight:600;cursor:default} .add.go2{text-decoration:none;background:transparent;color:#fbbf24;border:1px solid #fbbf24}
+  #toast{position:sticky;top:10px;z-index:60;background:#12301f;border:1px solid #2f7a4d;color:#bbf7d0;border-radius:12px;padding:10px 14px;margin:0 0 14px;font-size:14px} #toast a{color:#fff}
+  .gate{background:#111827;border:1px solid #3a3f4d;border-radius:14px;padding:14px 16px;margin-bottom:16px;color:#d4d4dc;font-size:14.5px;line-height:1.5}
+</style>
+<body><div class="wrap" role="main"><div class="hd"><a href="/">← Collect &amp; Crawl</a><a class="pill" href="/collection.html#crawls">My crawls →</a></div>
+<h1>Record a trip</h1><p class="sub">Where did you go? Pick a crawler and your ZIP, then tap “I went here” on the shows and places you've been to. They go into your private My crawls journal.</p>
+<div id="gate" class="gate" hidden>Sign in to save these to your journal. <a href="/collection.html">Sign in on My collection →</a></div>
+<form class="card" id="f" autocomplete="off" onsubmit="return false">
+ <div class="grid"><div><label for="z">Your ZIP</label><input id="z" inputmode="numeric" maxlength="5" placeholder="60142"></div>
+  <div><label id="rl">Within</label><div class="chips" id="rad" role="group" aria-labelledby="rl"></div></div></div>
+ <label id="cl">Where</label><div class="chips" id="cr" role="group" aria-labelledby="cl"></div>
+ <div style="margin-top:14px"><label for="q">Name (optional)</label><input id="q" maxlength="60" placeholder="Search by name"></div>
+ <div id="err" role="alert"></div></form>
+<div id="toast" hidden role="status"></div>
+<div id="mapwrap" hidden><div id="map" role="region" aria-label="Map of the results listed below"></div></div>
+<div id="out" aria-live="polite"></div>
+<p class="note">Shows are listed from the last two months through this week; older shows aren't kept. Hauntings never expire. Map tiles © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors.</p></div>
+<script src="/leaflet/leaflet.js"></script>
+<script>
+function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
+var SITES=[["cardcrawl.cloud","CardCrawl","#fbbf24"],["recordcrawl.cloud","RecordCrawl","#67e8f9"],["bladecrawl.cloud","BladeCrawl","#f87171"],["coincrawl.cloud","CoinCrawl","#a3e635"],["comiccrawl.cloud","ComicCrawl","#c084fc"],["hauntings.cloud","Hauntings","#e5e7eb"]];
+var COL={},NAME={};SITES.forEach(function(s){COL[s[0]]=s[2];NAME[s[0]]=s[1]});
+var ZK="collectandcrawl.zip",st={site:"all",radius:50},me=false,have={},map=null,layer=null,timer=0,seq=0,found=[];
+function $(i){return document.getElementById(i)}
+function vKey(site,id){return(site+":"+id).replace(/[^A-Za-z0-9._:-]/g,"-").slice(0,80)}
+function api(path,method,body){return fetch(path,{method:method||"GET",credentials:"same-origin",headers:body?{"Content-Type":"application/json"}:{},body:body?JSON.stringify(body):undefined}).then(function(r){return r.json().catch(function(){return{}}).then(function(j){if(!r.ok){var e=new Error(typeof j.detail==="string"?j.detail:"Something went wrong. Try again.");e.status=r.status;throw e}return j})})}
+function chips(id,opts,get,set){var box=$(id);box.textContent="";opts.forEach(function(o){var b=el("button","chip",o[1]);b.type="button";b.setAttribute("aria-pressed",String(get()===o[0]));if(o[2]){var d=el("span","dot");d.style.background=o[2];b.insertBefore(d,b.firstChild)}b.onclick=function(){set(o[0]);chips(id,opts,get,set);go()};box.appendChild(b)})}
+function drawChips(){chips("rad",[[50,"50 mi"],[100,"100 mi"],[250,"250 mi"],[500,"500 mi"]],function(){return st.radius},function(v){st.radius=v});
+ chips("cr",[["all","All crawlers"]].concat(SITES.map(function(s){return[s[0],s[1],s[2]]})),function(){return st.site},function(v){st.site=v})}
+function datesText(it){return it.start_date?(it.end_date&&it.end_date!==it.start_date?it.start_date+" to "+it.end_date:it.start_date):""}
+function toast(msg){var t=$("toast");t.textContent="";t.appendChild(document.createTextNode(msg+" "));var a=el("a",null,"View My crawls");a.href="/collection.html#crawls";t.appendChild(a);t.hidden=false;clearTimeout(toast.h);toast.h=setTimeout(function(){t.hidden=true},6000)}
+function add(it,btn){
+ if(!me){location.href="/collection.html";return}
+ btn.disabled=true;var today=new Date().toISOString().slice(0,10),when=it.end_date&&it.end_date<today?it.end_date:today,k=vKey(it.site,it.id);
+ var body={site:it.site,name:it.name,place:it.place,url:it.url,visited:when};if(it.lat!=null){body.lat=it.lat;body.lon=it.lon}
+ api("/api/visits/"+encodeURIComponent(k),"PUT",body).then(function(){have[k]=1;btn.textContent="Added \u2713";toast("Added \u201c"+it.name+"\u201d.")}).catch(function(e){btn.disabled=false;$("err").textContent=e.message})}
+function row(it){var k=vKey(it.site,it.id),r=el("div","rrow"),lf=el("div"),a=el("a");a.href=it.url;a.target="_blank";a.rel="noopener";a.appendChild(el("b",null,it.name));lf.appendChild(a);
+ lf.appendChild(el("small",null,[it.place,datesText(it),it.distance_mi!=null?Math.round(it.distance_mi)+" mi away":""].filter(Boolean).join(" \u00b7 ")));
+ var b=el("button","add",have[k]?"Added \u2713":me?"I went here":"Sign in to add");b.type="button";if(have[k])b.disabled=true;b.onclick=function(){add(it,b)};r.appendChild(lf);r.appendChild(b);return r}
+function draw(groups,total){var out=$("out");out.textContent="";found=[];
+ var n=groups.reduce(function(s,g){return s+g.items.length},0);
+ if(!n){out.appendChild(el("p","none","Nothing found there. Try a bigger distance, another crawler, or clear the name box."));$("mapwrap").hidden=true;return}
+ groups.forEach(function(g){if(!g.items.length)return;var h=el("div","grp"),d=el("span","dot");d.style.background=COL[g.site];h.appendChild(d);h.appendChild(document.createTextNode(NAME[g.site]));h.appendChild(el("small",null,g.items.length+(g.total>g.items.length?" of "+g.total:"")));out.appendChild(h);
+  g.items.forEach(function(it){out.appendChild(row(it));found.push(it)})});
+ drawMap()}
+function drawMap(){var pts=found.filter(function(x){return x.lat!=null&&x.lon!=null});$("mapwrap").hidden=!pts.length;if(!pts.length)return;
+ if(!map){map=L.map("map",{scrollWheelZoom:false,dragging:!L.Browser.mobile,tap:false});if(L.Browser.mobile){var mh=el("p","maphint","Pinch to zoom the map with two fingers. One finger scrolls the page.");$("map").insertAdjacentElement("afterend",mh)}L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:18,attribution:"\u00a9 OpenStreetMap contributors"}).addTo(map);layer=L.layerGroup().addTo(map)}
+ layer.clearLayers();var b=[];pts.forEach(function(x){var m=L.circleMarker([x.lat,x.lon],{radius:8,color:"#0b0f17",weight:2,fillColor:COL[x.site]||"#fbbf24",fillOpacity:.95}).addTo(layer);var c=el("div"),a=el("a",null,x.name);a.href=x.url;a.target="_blank";a.rel="noopener";c.appendChild(a);c.appendChild(el("small",null," "+[x.place,datesText(x)].filter(Boolean).join(" \u00b7 ")));m.bindPopup(c);b.push([x.lat,x.lon])});
+ setTimeout(function(){map.invalidateSize();map.fitBounds(b,{padding:[30,30],maxZoom:10})},50)}
+function query(site,z){return api("/api/crawl-find?site="+encodeURIComponent(site)+"&zip="+z+"&radius="+st.radius+($("q").value.trim()?"&q="+encodeURIComponent($("q").value.trim()):"")).then(function(d){return{site:site,items:d.items||[],total:d.total||0}}).catch(function(e){return{site:site,items:[],total:0,failed:e.message}})}
+function go(){clearTimeout(timer);timer=setTimeout(run,300)}
+function run(){var z=$("z").value.trim(),err=$("err");err.textContent="";
+ if(!/^\d{5}$/.test(z)){$("out").textContent="";$("mapwrap").hidden=true;if(z)err.textContent="Enter a 5-digit ZIP code.";return}
+ try{localStorage.setItem(ZK,z)}catch(e){}
+ var my=++seq,sites=st.site==="all"?SITES.map(function(s){return s[0]}):[st.site];$("out").textContent="";$("out").appendChild(el("p","none","Searching\u2026"));
+ Promise.all(sites.map(function(s){return query(s,z)})).then(function(gs){if(my!==seq)return;var bad=gs.filter(function(g){return g.failed});
+  gs.forEach(function(g){if(g.site!=="hauntings.cloud")g.items.sort(function(a,b){return String(b.start_date).localeCompare(String(a.start_date))})});
+  draw(gs);if(bad.length)err.textContent=bad.length===gs.length?bad[0].failed:"Some crawlers didn't answer: "+bad.map(function(g){return NAME[g.site]}).join(", ")+". Try again in a moment."})}
+$("z").value=localStorage.getItem(ZK)||"";$("z").addEventListener("input",go);$("q").addEventListener("input",go);drawChips();
+api("/api/me").then(function(){me=true;return api("/api/visits")}).then(function(d){(d.visits||[]).forEach(function(v){have[v.key]=1})}).catch(function(){}).then(function(){$("gate").hidden=me;if($("z").value)run()});
+</script></html>
