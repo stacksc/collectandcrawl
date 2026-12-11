@@ -227,12 +227,12 @@
     var list = Array.prototype.filter.call(files, function (f) { return /^image\//.test(f.type) || /\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i.test(f.name); });
     if (!list.length) return say("Those weren't photos.", true);
     if (items.length + list.length > 3000) return notify("That would go over 3,000 items.");
-    var nm = (opts.name != null ? opts.name : (n.path.length > 1 ? n.name : "")).trim(), made = 0, bad = 0, p = Promise.resolve(); busy = true;
+    var nm = (opts.name != null ? opts.name : (n.path.length > 1 ? n.name : "")).trim(), made = 0, bad = 0, why = "", p = Promise.resolve(); busy = true;
     list.forEach(function (f, idx) {
       p = p.then(function () { say("Adding " + (idx + 1) + " of " + list.length + "…"); return shrink(f).then(function (b) { var pid = uid(); return putPhoto(pid, b).then(function () {
-        items.push({ id: uid(), hobby: n.path[0], name: nm || "Untitled item", detail: (opts.detail || "").trim(), cond: "", qty: 1, paid: null, value: null, status: "own", notes: "", added: stamp(), photos: [pid], cat: n.path.slice(1), draft: !nm }); made++; }); }).catch(function () { bad++; }); });
+        items.push({ id: uid(), hobby: n.path[0], name: nm || "Untitled item", detail: (opts.detail || "").trim(), cond: "", qty: 1, paid: null, value: null, status: "own", notes: "", added: stamp(), photos: [pid], cat: n.path.slice(1), draft: !nm }); made++; }); }).catch(function (e) { bad++; if (!why) why = (isHeic(f) ? "HEIC photo: " : "") + ((e && (e.message || e.code)) || "unknown error"); }); });
     });
-    p.then(function () { busy = false; save(); collapsed[K(n.path)] = false; sel = n.path; draw(); say("Added " + made + " card" + (made === 1 ? "" : "s") + " to " + label(n.path) + (bad ? " (" + bad + " couldn't be read)" : "") + "." + (!nm ? " Unnamed cards are drafts: name them on My collection." : ""), bad > 0 && !made); });
+    p.then(function () { busy = false; save(); collapsed[K(n.path)] = false; sel = n.path; draw(); say("Added " + made + " card" + (made === 1 ? "" : "s") + " to " + label(n.path) + (bad ? " (" + bad + " couldn't be read" + (why ? ": " + why : "") + ")" : "") + "." + (!nm ? " Unnamed cards are drafts: name them on My collection." : ""), bad > 0 && !made); });
   }
 
   /* ---------- the diagram ---------- */
