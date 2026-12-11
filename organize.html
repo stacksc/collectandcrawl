@@ -180,7 +180,7 @@
   function K(p) { return p.join("\u0001"); }
   function isPrefix(a, b) { if (a.length > b.length) return false; for (var i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; }
   function label(p) { return [HOBBIES[p[0]]].concat(p.slice(1)).join(" › "); }
-  var traySel = {}, trayMsg = null, lastTray = null, sel = null, selCards = {}, collapsed = {}, shown = 60, tree = null, byKey = {};
+  var qBox = "", traySel = {}, trayMsg = null, lastTray = null, sel = null, selCards = {}, collapsed = {}, shown = 60, tree = null, byKey = {};
   function buildTree() {
     var root = { path: [], kids: [], items: [], map: {} }; byKey = {};
     function node(path) { var n = root; path.forEach(function (seg, d) { var c = n.map[seg]; if (!c) { c = n.map[seg] = { path: path.slice(0, d + 1), name: d === 0 ? HOBBIES[seg] : seg, kids: [], items: [], map: {} }; n.kids.push(c); byKey[K(c.path)] = c; } n = c; }); return n; }
@@ -280,7 +280,7 @@
     d.tabIndex = 0; d.setAttribute("role", "button"); d.setAttribute("aria-label", label(n.path) + ", " + n.total + " cards"); d.dataset.path = K(n.path);
     var t = el("div", "t"); t.appendChild(el("b", null, n.name)); t.appendChild(el("small", null, n.total ? (n.items.length + " here" + (n.total > n.items.length ? " · " + n.total + " in all" : "")) : "empty")); d.appendChild(t);
     if (n.kids.length) { var ch = el("button", "chev", collapsed[K(n.path)] ? "▸" : "▾"); ch.type = "button"; ch.setAttribute("aria-label", collapsed[K(n.path)] ? "Expand" : "Collapse"); ch.onclick = function (e) { e.stopPropagation(); collapsed[K(n.path)] = !collapsed[K(n.path)]; draw(); }; d.appendChild(ch); }
-    function choose() { sel = n.path; selCards = {}; shown = 60; draw(); }
+    function choose() { sel = n.path; selCards = {}; shown = 60; qBox = ""; draw(); }
     d.onclick = choose; d.onkeydown = function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); choose(); } };
     if (n.path.length > 1) { d.draggable = true; d.ondragstart = function (e) { e.dataTransfer.setData("text/x-cc-box", JSON.stringify(n.path)); e.dataTransfer.effectAllowed = "move"; }; }
     d.ondragover = function (e) { if (accepts(e)) { e.preventDefault(); d.classList.add("over"); } };
@@ -325,10 +325,17 @@
     drop.addEventListener("drop", function (e) { e.stopPropagation(); if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) go(e.dataTransfer.files); });
     statusEl = el("div", "msg"); statusEl.setAttribute("role", "status"); p.appendChild(statusEl);
     // the cards in this box
-    var mine = n.items.slice().sort(function (a, b) { return a.name.localeCompare(b.name, undefined, { numeric: true }); });
-    p.appendChild(el("label", null, mine.length ? mine.length + " card" + (mine.length === 1 ? "" : "s") + " in this box" : "No cards directly in this box yet"));
+    var every = n.items.slice().sort(function (a, b) { return a.name.localeCompare(b.name, undefined, { numeric: true }); });
+    var qs = qBox.trim().toLowerCase(), mine = qs ? every.filter(function (i) { return (i.name + " " + (i.detail || "") + " " + (i.notes || "") + " " + (i.cond || "")).toLowerCase().indexOf(qs) >= 0; }) : every;
+    p.appendChild(el("label", null, every.length ? (qs ? mine.length + " of " + every.length : every.length) + " card" + (every.length === 1 ? "" : "s") + " in this box" : "No cards directly in this box yet"));
+    if (every.length > 1) {
+      var fq = el("input"); fq.type = "text"; fq.id = "fq"; fq.maxLength = 60; fq.value = qBox; fq.placeholder = "Filter these cards (e.g. auto)"; fq.setAttribute("aria-label", "Filter cards in this box");
+      fq.oninput = function () { qBox = fq.value; shown = 60; var pos = fq.selectionStart; panel(); var f = $("fq"); if (f) { f.focus(); try { f.setSelectionRange(pos, pos); } catch (e) {} } };
+      p.appendChild(fq);
+    }
+    if (qs && !mine.length) p.appendChild(el("p", "note", "No cards match “" + qBox.trim() + "”."));
     if (mine.length) {
-      var mrow = el("div", "row"), all = el("button", "ghost sm", "Select all"), none = el("button", "ghost sm", "Select none"); all.type = none.type = "button";
+      var mrow = el("div", "row"), all = el("button", "ghost sm", qs ? "Select these " + mine.length : "Select all"), none = el("button", "ghost sm", "Select none"); all.type = none.type = "button";
       all.onclick = function () { mine.forEach(function (i) { selCards[i.id] = true; }); panel(); }; none.onclick = function () { selCards = {}; panel(); }; mrow.appendChild(all); mrow.appendChild(none); p.appendChild(mrow);
       var g = el("div", "pgrid"); p.appendChild(g);
       mine.slice(0, shown).forEach(function (i) {
