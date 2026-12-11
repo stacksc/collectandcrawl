@@ -58,6 +58,16 @@
   .dd ul { position:absolute; z-index:50; left:0; min-width:100%; top:calc(100% + 6px); margin:0; padding:5px; list-style:none; max-height:260px; overflow-x:hidden; overflow-y:auto; background:#141a26; border:1px solid var(--line); border-radius:10px; box-shadow:0 14px 34px rgb(0 0 0 / .55); display:none; width:max-content; max-width:min(92vw,360px); }
   .dd.open ul { display:block; } .dd li { padding:8px 10px; border-radius:7px; cursor:pointer; white-space:nowrap; font-size:14.5px; display:flex; justify-content:space-between; gap:14px; text-overflow:ellipsis; overflow:hidden; }
   .dd li:hover, .dd li.act { background:#262d3d; } .dd li[aria-selected=true] { color:var(--amber); } .dd li[aria-selected=true]::after { content:"\2713"; } .dd select { display:none!important; }
+  .tray { margin:0 20px 14px; background:var(--card); border:2px dashed #4d5160; border-radius:16px; padding:14px 16px; transition:border-color .15s, background .15s; } .tray.over { border-color:var(--amber); background:#1a1608; }
+  .trayhd { display:flex; align-items:center; gap:12px; flex-wrap:wrap; } .trayhd h2 { margin:0; font-size:18px; letter-spacing:-.3px; } .trayhd .msg { margin:0; flex:1 1 200px; }
+  .traybar { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:10px 0 0; } .traybar .dd { width:240px; } .traybar .cnt { color:#d4d4dc; font-size:14px; margin-right:4px; }
+  .tgrid { position:relative; display:grid; grid-template-columns:repeat(auto-fill,minmax(132px,1fr)); gap:14px; padding:14px; margin-top:10px; max-height:36vh; overflow:auto; background:#0b0f17; border:1px solid #27272a; border-radius:12px; user-select:none; }
+  .tt { min-width:0; } .tim { position:relative; background:#111827; border:2px solid #27272a; border-radius:10px; padding:4px; cursor:grab; } .tt.on .tim { border-color:var(--amber); box-shadow:0 0 0 2px #fbbf2455; }
+  .tim img { width:100%; aspect-ratio:3/4; object-fit:cover; border-radius:7px; display:block; pointer-events:none; } .tim .noimg { aspect-ratio:3/4; display:grid; place-items:center; color:#6b7080; font-size:12px; }
+  .tim input { position:absolute; top:9px; left:9px; width:18px; height:18px; accent-color:#fbbf24; cursor:pointer; }
+  .tt input[type=text] { margin-top:6px; padding:6px 8px; font-size:14px; user-select:text; }
+  .rb { position:absolute; border:1px solid var(--amber); background:#fbbf2422; pointer-events:none; z-index:5; }
+  .hastray .cv { max-height:50vh; }
   @media (prefers-reduced-motion:reduce) { * { transition:none!important; } }
 </style>
 </head>
@@ -67,7 +77,8 @@
   <h1>Organize</h1><span class="sp"></span>
   <button type="button" class="ghost sm" id="expand">Expand all</button><button type="button" class="ghost sm" id="collapse">Collapse all</button>
 </div>
-<p class="hint">Build your own categories as a diagram. Click a box to open it. <b>Drop photos on a box</b> to add them as cards there, <b>drag a card onto a box</b> to move it, or <b>drag a box onto another</b> to nest it. Your changes are kept in this browser and sync to your account the next time My collection opens.</p>
+<p class="hint"><b>1.</b> Drop all your photos in the tray. <b>2.</b> Type a name under each card if you like. <b>3.</b> Tick or drag-select cards in the tray and drop them on a box below. Click a box to open it. <b>Drop photos on a box</b> to add them as cards there, <b>drag a card onto a box</b> to move it, or <b>drag a box onto another</b> to nest it. Your changes are kept in this browser and sync to your account the next time My collection opens.</p>
+<section class="tray" id="tray" aria-label="Unsorted tray"></section>
 <div class="main">
   <div class="cv" id="cv" aria-label="Category diagram"><div class="orgc" id="orgc"></div></div>
   <aside class="panel" id="panel" aria-live="polite"></aside>
@@ -169,7 +180,7 @@
   function K(p) { return p.join("\u0001"); }
   function isPrefix(a, b) { if (a.length > b.length) return false; for (var i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; }
   function label(p) { return [HOBBIES[p[0]]].concat(p.slice(1)).join(" › "); }
-  var sel = null, selCards = {}, collapsed = {}, shown = 60, tree = null, byKey = {};
+  var traySel = {}, trayMsg = null, lastTray = null, sel = null, selCards = {}, collapsed = {}, shown = 60, tree = null, byKey = {};
   function buildTree() {
     var root = { path: [], kids: [], items: [], map: {} }; byKey = {};
     function node(path) { var n = root; path.forEach(function (seg, d) { var c = n.map[seg]; if (!c) { c = n.map[seg] = { path: path.slice(0, d + 1), name: d === 0 ? HOBBIES[seg] : seg, kids: [], items: [], map: {} }; n.kids.push(c); byKey[K(c.path)] = c; } n = c; }); return n; }
@@ -202,12 +213,13 @@
   function deleteCards(ids) {
     var gone = items.filter(function (i) { return ids.indexOf(i.id) >= 0; }); if (!gone.length) return;
     gone.forEach(function (i) { (i.photos || []).forEach(function (p) { delPhoto(p).catch(function () {}); delete urlCache[p]; }); });
-    items = items.filter(function (i) { return ids.indexOf(i.id) < 0; }); selCards = {}; save(); draw();
+    items = items.filter(function (i) { return ids.indexOf(i.id) < 0; }); selCards = {}; traySel = {}; save(); draw();
     say("Deleted " + gone.length + " card" + (gone.length === 1 ? "" : "s") + ".");
   }
   function moveCards(ids, path) {
-    var n = 0; items.forEach(function (i) { if (ids.indexOf(i.id) >= 0) { i.hobby = path[0]; i.cat = path.slice(1); n++; } });
-    if (!n) return; selCards = {}; save(); draw(); say(n + " card" + (n === 1 ? "" : "s") + " moved to " + label(path) + ".");
+    var n = 0, bn = path.length > 1 ? path[path.length - 1] : "";
+    items.forEach(function (i) { if (ids.indexOf(i.id) >= 0) { i.hobby = path[0]; i.cat = path.slice(1); if (i.tray) { delete i.tray; if (i.draft && bn) { i.name = bn; i.draft = false; } } n++; } });
+    if (!n) return; selCards = {}; traySel = {}; save(); draw(); say(n + " card" + (n === 1 ? "" : "s") + " moved to " + label(path) + ".");
   }
   function addBox(parent, name) {
     var np = parent.concat(name);
@@ -230,17 +242,17 @@
   }
   var busy = false;
   function addPhotos(n, files, opts) {
-    opts = opts || {}; if (busy) return;
+    opts = opts || {}; if (busy) return; var S = function (t, e) { if (opts.tray) { if (trayMsg) { trayMsg.textContent = t; trayMsg.className = "msg" + (e ? " err" : ""); } } else say(t, e); };
     var list = Array.prototype.filter.call(files, function (f) { return /^image\//.test(f.type) || /\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i.test(f.name); });
     if (!list.length) return say("Those weren't photos.", true);
     if (items.length + list.length > 3000) return notify("That would go over 3,000 items.");
     var nm = (opts.name != null ? opts.name : (n.path.length > 1 ? n.name : "")).trim(), made = 0, bad = 0, why = "", stopped = false, p = Promise.resolve(); busy = true;
     var bar = el("div"), bt = el("span"), cb = el("button", "danger sm", "Cancel"); bar.style.cssText = "position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:50;display:flex;gap:12px;align-items:center;background:#111827;border:1px solid #374151;border-radius:12px;padding:10px 14px;box-shadow:0 8px 30px #0008"; cb.type = "button"; cb.onclick = function () { stopped = true; cb.disabled = true; bt.textContent = "Cancelling…"; }; bar.appendChild(bt); bar.appendChild(cb); document.body.appendChild(bar);
     list.forEach(function (f, idx) {
-      p = p.then(function () { if (stopped) return; say("Adding " + (idx + 1) + " of " + list.length + "…"); bt.textContent = "Adding " + (idx + 1) + " of " + list.length + "…"; return shrink(f).then(function (b) { var pid = uid(); return putPhoto(pid, b).then(function () {
-        items.push({ id: uid(), hobby: n.path[0], name: nm || "Untitled item", detail: (opts.detail || "").trim(), cond: "", qty: 1, paid: null, value: null, status: "own", notes: "", added: stamp(), photos: [pid], cat: n.path.slice(1), draft: !nm }); made++; }); }).catch(function (e) { bad++; if (!why) why = (isHeic(f) ? "HEIC photo: " : "") + ((e && (e.message || e.code)) || "unknown error"); }); });
+      p = p.then(function () { if (stopped) return; S("Adding " + (idx + 1) + " of " + list.length + "…"); bt.textContent = "Adding " + (idx + 1) + " of " + list.length + "…"; return shrink(f).then(function (b) { var pid = uid(); return putPhoto(pid, b).then(function () {
+        items.push({ id: uid(), hobby: n.path[0], name: nm || "Untitled item", detail: (opts.detail || "").trim(), cond: "", qty: 1, paid: null, value: null, status: "own", notes: "", added: stamp(), photos: [pid], cat: n.path.slice(1), draft: !nm, tray: opts.tray ? true : undefined }); made++; }); }).catch(function (e) { bad++; if (!why) why = (isHeic(f) ? "HEIC photo: " : "") + ((e && (e.message || e.code)) || "unknown error"); }); });
     });
-    p.then(function () { bar.remove(); busy = false; save(); collapsed[K(n.path)] = false; sel = n.path; draw(); say((stopped ? "Cancelled. " : "") + "Added " + made + " card" + (made === 1 ? "" : "s") + " to " + label(n.path) + (bad ? " (" + bad + " couldn't be read" + (why ? ": " + why : "") + ")" : "") + "." + (!nm ? " Unnamed cards are drafts: name them on My collection." : ""), bad > 0 && !made); });
+    p.then(function () { bar.remove(); busy = false; save(); if (!opts.tray) { collapsed[K(n.path)] = false; sel = n.path; } draw(); S((stopped ? "Cancelled. " : "") + "Added " + made + " card" + (made === 1 ? "" : "s") + " to " + (opts.tray ? "the tray" : label(n.path)) + (bad ? " (" + bad + " couldn't be read" + (why ? ": " + why : "") + ")" : "") + "." + (!nm && !opts.tray ? " Unnamed cards are drafts: name them on My collection." : ""), bad > 0 && !made); });
   }
 
   /* ---------- the diagram ---------- */
@@ -261,7 +273,7 @@
     out.forEach(function (n) { if (!n._open) return; n.kids.forEach(function (k) { var x1 = n.x + W, y1 = n.y + H / 2, x2 = k.x, y2 = k.y + H / 2, mx = (x1 + x2) / 2, p = document.createElementNS("http://www.w3.org/2000/svg", "path");
       p.setAttribute("d", "M" + x1 + " " + y1 + " C" + mx + " " + y1 + " " + mx + " " + y2 + " " + x2 + " " + y2); p.setAttribute("fill", "none"); p.setAttribute("stroke", "#fbbf2455"); p.setAttribute("stroke-width", "2"); svg.appendChild(p); }); });
     out.forEach(function (n) { c.appendChild(nodeEl(n)); });
-    panel(); window.__org = { tree: tree, sel: sel };
+    panel(); tray(); window.__org = { tree: tree, sel: sel };
   }
   function nodeEl(n) {
     var d = el("div", "orgn" + (n.path.length === 1 ? " hob" : "") + (sel && K(sel) === K(n.path) ? " sel" : "")); d.style.cssText = "left:" + n.x + "px;top:" + n.y + "px;width:" + W + "px;height:" + H + "px";
@@ -339,6 +351,66 @@
       box.appendChild(s); skin(s); var b = el("button", null, "Move"); b.type = "button"; b.style.marginTop = "10px"; b.onclick = function () { var t = byKey[s.value]; if (!t) return say("Choose a box first.", true); moveCards(ids, t.path); }; box.appendChild(b);
       var dz = el("button", "danger", "Delete " + ids.length + " selected"); dz.type = "button"; dz.style.cssText = "margin:10px 0 0 8px"; dz.onclick = function () { confirmBox("Delete " + ids.length + " card" + (ids.length === 1 ? "" : "s") + " and their photos from this device? This can't be undone.", "Delete", function () { deleteCards(ids); }); }; box.appendChild(dz);
     }
+  }
+
+  /* ---------- the unsorted tray ---------- */
+  function addToTray(files) { addPhotos({ path: ["cards"], name: "Cards" }, files, { name: "", tray: true }); }
+  function sendToTray(ids) { var n = 0; items.forEach(function (i) { if (ids.indexOf(i.id) >= 0 && !i.tray) { i.tray = true; n++; } }); if (!n) return; selCards = {}; traySel = {}; save(); draw(); if (trayMsg) trayMsg.textContent = n + " card" + (n === 1 ? "" : "s") + " back in the tray."; }
+  function tray() {
+    var t = $("tray"), pg = t.querySelector(".tgrid"), keepTop = pg ? pg.scrollTop : 0; t.textContent = ""; var list = items.filter(function (i) { return i.tray; });
+    document.body.classList.toggle("hastray", list.length > 0);
+    var live = {}; list.forEach(function (i) { live[i.id] = 1; }); Object.keys(traySel).forEach(function (k) { if (!live[k]) delete traySel[k]; });
+    var hd = el("div", "trayhd"); hd.appendChild(el("h2", null, "Unsorted tray" + (list.length ? " (" + list.length + ")" : "")));
+    var pick = el("input"); pick.type = "file"; pick.accept = "image/*,.heic,.heif"; pick.multiple = true; pick.hidden = true;
+    var up = el("button", null, list.length ? "Add more photos" : "Upload photos"); up.type = "button"; up.onclick = function () { pick.click(); }; pick.onchange = function () { addToTray(pick.files); pick.value = ""; };
+    hd.appendChild(up); hd.appendChild(pick); trayMsg = el("div", "msg"); trayMsg.setAttribute("role", "status"); hd.appendChild(trayMsg); t.appendChild(hd);
+    t.ondragover = function (e) { if (accepts(e)) { e.preventDefault(); t.classList.add("over"); } }; t.ondragleave = function (e) { if (!t.contains(e.relatedTarget)) t.classList.remove("over"); };
+    t.ondrop = function (e) { e.preventDefault(); t.classList.remove("over"); var dt = e.dataTransfer; if (!dt) return; if (dt.files && dt.files.length) return addToTray(dt.files); try { var c = dt.getData("text/x-cc-cards"); if (c) sendToTray(JSON.parse(c)); } catch (er) {} };
+    if (!list.length) { t.appendChild(el("p", "note", "Start here: drop all your photos on this tray, or press Upload photos. They stay in the tray until you sort them into boxes below.")); return; }
+    var barBox = el("div", "traybar"); t.appendChild(barBox);
+    var grid = el("div", "tgrid"); t.appendChild(grid); var tiles = [];
+    function paint() { tiles.forEach(function (x) { var on = !!traySel[x.id]; x.el.classList.toggle("on", on); x.cb.checked = on; }); bar(); }
+    function bar() {
+      var ids = Object.keys(traySel); barBox.textContent = "";
+      var all = el("button", "ghost sm", "Select all"), none = el("button", "ghost sm", "Select none"); all.type = none.type = "button";
+      all.onclick = function () { list.forEach(function (i) { traySel[i.id] = true; }); paint(); }; none.onclick = function () { traySel = {}; paint(); }; barBox.appendChild(all); barBox.appendChild(none);
+      if (!ids.length) { barBox.appendChild(el("span", "note", "Click cards, Shift-click for a range, or drag a box in the gaps to select many. Drag them onto a box below.")); return; }
+      barBox.appendChild(el("span", "cnt", ids.length + " selected. Move to"));
+      var s = document.createElement("select"), o0 = document.createElement("option"); o0.value = ""; o0.textContent = "Choose a box"; s.appendChild(o0);
+      allBoxes().forEach(function (b) { var o = document.createElement("option"); o.value = K(b.path); o.textContent = label(b.path); s.appendChild(o); });
+      barBox.appendChild(s); skin(s);
+      var mv = el("button", null, "Move"); mv.type = "button"; mv.onclick = function () { var b = byKey[s.value]; if (!b) return say("Choose a box first.", true) || (trayMsg && (trayMsg.textContent = "Choose a box first.")); moveCards(ids, b.path); }; barBox.appendChild(mv);
+      var dz = el("button", "danger sm", "Delete"); dz.type = "button"; dz.onclick = function () { confirmBox("Delete " + ids.length + " card" + (ids.length === 1 ? "" : "s") + " and their photos from this device? This can't be undone.", "Delete", function () { deleteCards(ids); }); }; barBox.appendChild(dz);
+    }
+    list.forEach(function (i, idx) {
+      var c = el("div", "tt"), tim = el("div", "tim"); tim.draggable = true; tim.title = "Drag onto a box";
+      var holder = el("div", "noimg", "no photo"); tim.appendChild(holder);
+      if (i.photos.length) photoUrl(i.photos[0]).then(function (u) { if (!u) return; var im = new Image(); im.alt = ""; im.src = u; holder.replaceWith(im); });
+      var cb = el("input"); cb.type = "checkbox"; cb.setAttribute("aria-label", "Select card " + (idx + 1)); tim.appendChild(cb);
+      function toggle(e) {
+        if (e && e.shiftKey && lastTray != null) { var a = Math.min(lastTray, idx), b = Math.max(lastTray, idx); for (var k = a; k <= b; k++) traySel[list[k].id] = true; }
+        else if (traySel[i.id]) delete traySel[i.id]; else traySel[i.id] = true;
+        lastTray = idx; paint();
+      }
+      tim.onclick = function (e) { if (e.target === cb) return; toggle(e); }; cb.onclick = function (e) { e.stopPropagation(); toggle(e); };
+      tim.ondragstart = function (e) { var ids = traySel[i.id] ? Object.keys(traySel) : [i.id]; e.dataTransfer.setData("text/x-cc-cards", JSON.stringify(ids)); e.dataTransfer.effectAllowed = "move"; };
+      var nm = el("input"); nm.type = "text"; nm.maxLength = 120; nm.value = i.draft ? "" : i.name; nm.placeholder = "Name this card"; nm.setAttribute("aria-label", "Name for card " + (idx + 1));
+      nm.onchange = function () { var v = nm.value.trim(); i.name = v || "Untitled item"; i.draft = !v; save(); };
+      nm.onkeydown = function (e) { if (e.key === "Enter") { e.preventDefault(); var nx = tiles[idx + 1]; nm.blur(); if (nx) { nx.input.focus(); nx.el.scrollIntoView && nx.el.scrollIntoView({ block: "nearest" }); } } };
+      c.appendChild(tim); c.appendChild(nm); grid.appendChild(c); tiles.push({ id: i.id, el: c, cb: cb, input: nm });
+    });
+    grid.onmousedown = function (e) {
+      if (e.target !== grid || e.button) return; e.preventDefault();
+      var gr = grid.getBoundingClientRect(), sx = e.clientX, sy = e.clientY, base = (e.shiftKey || e.metaKey || e.ctrlKey) ? Object.assign({}, traySel) : {}, rb = el("div", "rb"); grid.appendChild(rb);
+      function mv(ev) {
+        var x1 = Math.min(sx, ev.clientX), y1 = Math.min(sy, ev.clientY), x2 = Math.max(sx, ev.clientX), y2 = Math.max(sy, ev.clientY);
+        rb.style.cssText = "left:" + (x1 - gr.left + grid.scrollLeft) + "px;top:" + (y1 - gr.top + grid.scrollTop) + "px;width:" + (x2 - x1) + "px;height:" + (y2 - y1) + "px";
+        traySel = Object.assign({}, base); tiles.forEach(function (x) { var r = x.el.getBoundingClientRect(); if (r.left < x2 && r.right > x1 && r.top < y2 && r.bottom > y1) traySel[x.id] = true; }); paint();
+      }
+      function end() { document.removeEventListener("mousemove", mv); document.removeEventListener("mouseup", end); rb.remove(); }
+      document.addEventListener("mousemove", mv); document.addEventListener("mouseup", end);
+    };
+    grid.scrollTop = keepTop; bar();
   }
 
   $("expand").onclick = function () { collapsed = {}; draw(); };
