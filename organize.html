@@ -227,12 +227,13 @@
     var list = Array.prototype.filter.call(files, function (f) { return /^image\//.test(f.type) || /\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i.test(f.name); });
     if (!list.length) return say("Those weren't photos.", true);
     if (items.length + list.length > 3000) return notify("That would go over 3,000 items.");
-    var nm = (opts.name != null ? opts.name : (n.path.length > 1 ? n.name : "")).trim(), made = 0, bad = 0, why = "", p = Promise.resolve(); busy = true;
+    var nm = (opts.name != null ? opts.name : (n.path.length > 1 ? n.name : "")).trim(), made = 0, bad = 0, why = "", stopped = false, p = Promise.resolve(); busy = true;
+    var bar = el("div"), bt = el("span"), cb = el("button", "danger sm", "Cancel"); bar.style.cssText = "position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:50;display:flex;gap:12px;align-items:center;background:#111827;border:1px solid #374151;border-radius:12px;padding:10px 14px;box-shadow:0 8px 30px #0008"; cb.type = "button"; cb.onclick = function () { stopped = true; cb.disabled = true; bt.textContent = "Cancelling…"; }; bar.appendChild(bt); bar.appendChild(cb); document.body.appendChild(bar);
     list.forEach(function (f, idx) {
-      p = p.then(function () { say("Adding " + (idx + 1) + " of " + list.length + "…"); return shrink(f).then(function (b) { var pid = uid(); return putPhoto(pid, b).then(function () {
+      p = p.then(function () { if (stopped) return; say("Adding " + (idx + 1) + " of " + list.length + "…"); bt.textContent = "Adding " + (idx + 1) + " of " + list.length + "…"; return shrink(f).then(function (b) { var pid = uid(); return putPhoto(pid, b).then(function () {
         items.push({ id: uid(), hobby: n.path[0], name: nm || "Untitled item", detail: (opts.detail || "").trim(), cond: "", qty: 1, paid: null, value: null, status: "own", notes: "", added: stamp(), photos: [pid], cat: n.path.slice(1), draft: !nm }); made++; }); }).catch(function (e) { bad++; if (!why) why = (isHeic(f) ? "HEIC photo: " : "") + ((e && (e.message || e.code)) || "unknown error"); }); });
     });
-    p.then(function () { busy = false; save(); collapsed[K(n.path)] = false; sel = n.path; draw(); say("Added " + made + " card" + (made === 1 ? "" : "s") + " to " + label(n.path) + (bad ? " (" + bad + " couldn't be read" + (why ? ": " + why : "") + ")" : "") + "." + (!nm ? " Unnamed cards are drafts: name them on My collection." : ""), bad > 0 && !made); });
+    p.then(function () { bar.remove(); busy = false; save(); collapsed[K(n.path)] = false; sel = n.path; draw(); say((stopped ? "Cancelled. " : "") + "Added " + made + " card" + (made === 1 ? "" : "s") + " to " + label(n.path) + (bad ? " (" + bad + " couldn't be read" + (why ? ": " + why : "") + ")" : "") + "." + (!nm ? " Unnamed cards are drafts: name them on My collection." : ""), bad > 0 && !made); });
   }
 
   /* ---------- the diagram ---------- */
