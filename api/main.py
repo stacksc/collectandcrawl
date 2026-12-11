@@ -747,6 +747,15 @@ def price_lookup(body: PriceIn, req: Request, resp: Response):
         raise HTTPException(502, "The price service didn't answer. Try again in a moment.")
     if not isinstance(out, dict) or out.get("status") == "error":
         return {"found": False, "message": "No matching card. Try fewer words, such as the player, year and set.", "source": PRICE_SOURCE, "date": day, "remaining": max(0, PRICE_PER_USER_DAY - used - 1)}
+    # The service's search is loose (a search for "Chevy Chase" can return Chase Utley), so only accept a product that is plausibly this card:
+    # every word of the player's name must be in the product name, and a year in the details must appear in the set name.
+    pname = str(out.get("product-name", "")).lower()
+    sname = str(out.get("console-name", "")).lower()
+    words = [w for w in re.findall(r"[a-z0-9]+", body.name.lower()) if len(w) >= 3]
+    year = re.search(r"\b(19|20)\d\d\b", body.detail)
+    if (words and not all(w in pname for w in words)) or (year and year.group(0) not in sname):
+        return {"found": False, "message": f"The closest match was “{str(out.get('product-name', ''))[:60]}”, which isn't this card, so nothing was changed.",
+                "source": PRICE_SOURCE, "date": day, "remaining": max(0, PRICE_PER_USER_DAY - used - 1)}
     prices = []
     for key, label in PRICE_FIELDS:
         v = out.get(key)

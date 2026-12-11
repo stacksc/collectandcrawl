@@ -370,6 +370,11 @@ def test_price_lookup(caplog, monkeypatch):
         r = c.post("/api/price", json=body).json()
         assert r["found"] and [(p["label"], p["value"]) for p in r["prices"]] == [("Ungraded", 12.5), ("Grade 9", 45.0), ("BGS 10", 999.99)]
         assert "pr@x.co" not in seen["url"] and "Allen+Iverson+1996-97+Topps+%23171+RC" in seen["url"]   # only the card's words are sent
+        monkeypatch.setattr(main.urllib.request, "urlopen", lambda *a, **k: R({"status": "success", "product-name": "Lebron James #UD-7", "console-name": "Basketball Cards 2004 Test", "loose-price": 599}))
+        wrong = c.post("/api/price", json={"name": "Chevy Chase", "detail": "Fletch Custom Trading Card", "cond": "BGS"}).json()   # a loose search hit for a different player is refused
+        assert wrong["found"] is False and "isn't this card" in wrong["message"] and "prices" not in wrong
+        monkeypatch.setattr(main.urllib.request, "urlopen", lambda *a, **k: R({"status": "success", "product-name": "Allen Iverson #171", "console-name": "Basketball Cards 1999 Topps", "loose-price": 1250}))
+        assert c.post("/api/price", json=body).json()["found"] is False   # right player, wrong year (1996-97 vs 1999)
         monkeypatch.setattr(main.urllib.request, "urlopen", lambda *a, **k: R({"status": "error", "error-message": "none"}))
         assert c.post("/api/price", json=body).json()["found"] is False
         def boom(*a, **k): raise OSError("net")

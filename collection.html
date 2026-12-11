@@ -305,16 +305,20 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
 
 
   /* ---------- on-brand dialogs and dropdowns (no browser-native popups) ---------- */
-  function dialog(msg, okText, cancelText, onOk, danger) {
+  function dialog(msg, okText, cancelText, onOk, danger, onNo) {
     var m = el("div", "modal"), box = el("div"), p = el("p", null, msg), row = el("div", "row");
-    function close() { document.removeEventListener("keydown", key); m.remove(); }
+    function close(yes) { document.removeEventListener("keydown", key); m.remove(); if (yes !== true && onNo) onNo(); }
     function key(e) { if (e.key === "Escape") close(); }
-    if (cancelText) { var c = el("button", "ghost", cancelText); c.onclick = close; row.appendChild(c); }
-    var ok = el("button", danger ? "danger" : null, okText); ok.onclick = function () { close(); if (onOk) onOk(); }; row.appendChild(ok);
+    if (cancelText) { var c = el("button", "ghost", cancelText); c.onclick = function () { close(); }; row.appendChild(c); }
+    var ok = el("button", danger ? "danger" : null, okText); ok.onclick = function () { close(true); if (onOk) onOk(); }; row.appendChild(ok);
     box.appendChild(p); box.appendChild(row); m.appendChild(box); m.onclick = function (e) { if (e.target === m) close(); };
     document.addEventListener("keydown", key); document.body.appendChild(m); ok.focus();
   }
   function notify(msg) { dialog(msg, "OK"); }
+  /* yes/no before replacing a value the user typed; onNo also runs on Escape or a click outside */
+  function replaceOwn(it, x, yes, no) {
+    dialog("\u201c" + it.name + "\u201d: your value is " + money(it.value) + ". The lookup says " + money(x.value) + " (" + x.label + (x.signed ? ", +45% for signed" : "") + "; matched " + x.match + "). Replace yours?", "Yes, replace", "No, keep mine", yes, false, no);
+  }
   function ask(msg, okText, onOk) { dialog(msg, okText, "Cancel", onOk, true); }
   var vdesc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value");
   function skin(sel) {
@@ -562,7 +566,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
         i.photos.forEach(function (p) { delPhoto(p).catch(function () {}); delete urlCache[p]; });
         items = items.filter(function (x) { return x.id !== i.id; }); save(); render(); }); };
       if (i.status === "want") { var fb = el("button", null, "Found it"); fb.style.cssText = "padding:6px 10px;margin-right:6px"; fb.onclick = function () { foundIt(i); }; act.appendChild(fb); }
-      var ca = el("button", "cmp", "Prices \u25be"); ca.type = "button"; ca.style.cssText = "margin:0 8px 0 0;font-size:14px"; ca.title = "Look up what this sold for"; ca.onclick = function (e) { e.stopPropagation(); priceMenu(ca, { name: i.name, detail: i.detail, cond: i.cond, notes: i.notes, cat: i.cat, signed: i.signed, apply: function (v, note, meta) { var was = i.value; i.value = v; i.notes = ((i.notes ? i.notes + "; " : "") + note + (was != null ? " (was $" + was + ")" : "")).slice(0, 400); if (meta) { i.priced = meta; delete i.pnf; } save(); render(); }, miss: function () { i.pnf = stamp(); save(); } }); };
+      var ca = el("button", "cmp", "Prices \u25be"); ca.type = "button"; ca.style.cssText = "margin:0 8px 0 0;font-size:14px"; ca.title = "Look up what this sold for"; ca.onclick = function (e) { e.stopPropagation(); priceMenu(ca, { value: i.value, priced: i.priced, name: i.name, detail: i.detail, cond: i.cond, notes: i.notes, cat: i.cat, signed: i.signed, apply: function (v, note, meta) { var was = i.value; i.value = v; i.notes = ((i.notes ? i.notes + "; " : "") + note + (was != null ? " (was $" + was + ")" : "")).slice(0, 400); if (meta) { i.priced = meta; delete i.pnf; } save(); render(); }, miss: function () { i.pnf = stamp(); save(); } }); };
       act.appendChild(ca); act.appendChild(eb); act.appendChild(dl); tr.appendChild(act);
       body.appendChild(tr);
     });
@@ -635,13 +639,14 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
     go.disabled = true; go.textContent = "Looking up\u2026";
     priceFor(it).then(function (x) {
       if (!x.found) { if (it.miss) it.miss(); go.disabled = false; go.textContent = "Update value automatically"; if (pm) pm.insertBefore(el("p", "note", x.message + " Nothing was changed."), pm.children[2]); return; }
-      it.apply(x.value, x.note, x.meta); closePm();
-      toast("Value set to $" + x.value.toFixed(2) + ". " + x.label + " plain $" + x.plain.toFixed(2) + (x.signed ? " + 45% for signed" : "") + ". Matched: " + x.match + ".");
+      function put() { it.apply(x.value, x.note, x.meta); closePm();
+      toast("Value set to $" + x.value.toFixed(2) + ". " + x.label + " plain $" + x.plain.toFixed(2) + (x.signed ? " + 45% for signed" : "") + ". Matched: " + x.match + "."); }
+      if (it.value != null && !it.priced && it.value !== x.value) { closePm(); replaceOwn(it, x, put, function () { toast("Kept your value " + money(it.value) + "."); }); } else put();
     }).catch(function (e) { go.disabled = false; go.textContent = "Update value automatically"; if (pm) pm.insertBefore(el("p", "note", (e && e.message) || "Couldn't look that up."), pm.children[2]); });
   }
   document.addEventListener("click", function (e) { if (pm && !pm.contains(e.target)) closePm(); });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") closePm(); });
-  $("comps").onclick = function (e) { e.stopPropagation(); priceMenu(this, { name: $("name").value, detail: $("detail").value, cond: $("cond").value, notes: $("notes").value, signed: $("signed").value === "yes" ? true : $("signed").value === "no" ? false : undefined, apply: function (v, note) { $("value").value = v; var n = $("notes"); n.value = ((n.value ? n.value + "; " : "") + note).slice(0, 400); flash("Value filled in. Press save to keep it."); } }); };
+  $("comps").onclick = function (e) { e.stopPropagation(); priceMenu(this, { value: num($("value").value), name: $("name").value, detail: $("detail").value, cond: $("cond").value, notes: $("notes").value, signed: $("signed").value === "yes" ? true : $("signed").value === "no" ? false : undefined, apply: function (v, note) { $("value").value = v; var n = $("notes"); n.value = ((n.value ? n.value + "; " : "") + note).slice(0, 400); flash("Value filled in. Press save to keep it."); } }); };
 
   /* ---------- bird's-eye view: the same inventory, grouped by category as photo containers ---------- */
   var bevOn = false, bevShut = {};
@@ -689,7 +694,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
   $("bev").onclick = function () { bevOn = !bevOn; try { localStorage.setItem("cc_bev", bevOn ? "1" : "0"); } catch (e) {} render(); };
 
   /* ---------- tick several items and delete them together ---------- */
-  var bsel = bsel || {}, bbar = bbar || null, bvKeep = true, bvRecheck = false;
+  var bsel = bsel || {}, bbar = bbar || null, bvRecheck = false;
   function bulkBar(list) {
     var tbl = $("rows").parentNode, n = Object.keys(bsel).length;
     if (!bbar) { bbar = el("div"); bbar.style.cssText = "display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 10px"; tbl.parentNode.insertBefore(bbar, tbl); }
@@ -709,7 +714,6 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
     if (priceOn && meta && meta.email) {
       var up = el("button", "sm", "Update prices for " + n + " ticked"); up.type = "button";
       function opt(text, get, set) { var l = el("label"); l.style.cssText = "display:inline-flex;gap:6px;align-items:center;font-size:14px;color:#d4d4dc"; var c = el("input"); c.type = "checkbox"; c.checked = get(); c.onchange = function () { set(c.checked); }; l.appendChild(c); l.appendChild(document.createTextNode(text)); return l; }
-      bbar.appendChild(opt("Keep values I typed", function () { return bvKeep; }, function (v) { bvKeep = v; }));
       bbar.appendChild(opt("Re-check already priced", function () { return bvRecheck; }, function (v) { bvRecheck = v; }));
       up.onclick = function () {
         var today = stamp(), sk = { priced: 0, own: 0, nf: 0 }, todo = items.filter(function (i) {
@@ -718,19 +722,22 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
             if (i.priced && i.priced.d && (Date.parse(today) - Date.parse(i.priced.d)) / 864e5 < 7) { sk.priced++; return false; }
             if (i.pnf === today) { sk.nf++; return false; }
           }
-          if (bvKeep && i.value != null && !i.priced) { sk.own++; return false; }
           return true;
         }), done = 0, miss = 0, k = 0; up.disabled = true;
-        function skipTxt() { var b = []; if (sk.priced) b.push(sk.priced + " already priced"); if (sk.own) b.push(sk.own + " with your own value"); if (sk.nf) b.push(sk.nf + " not found earlier today"); return b.length ? " Skipped " + b.join(", ") + "." : ""; }
+        function skipTxt() { var b = []; if (sk.priced) b.push(sk.priced + " already priced"); if (sk.own) b.push(sk.own + " kept at your own value"); if (sk.nf) b.push(sk.nf + " not found earlier today"); return b.length ? " Skipped " + b.join(", ") + "." : ""; }
         if (!todo.length) { toast("Nothing to look up." + skipTxt()); up.disabled = false; return; }
         (function next() {
           if (k >= todo.length) { save(); render(); toast("Updated " + done + " price" + (done === 1 ? "" : "s") + (miss ? "; " + miss + " not found (left as they were)" : "") + "." + skipTxt()); return; }
           var it = todo[k++]; toast("Looking up " + k + " of " + todo.length + ": " + it.name + "\u2026");
           priceFor(it).then(function (x) {
-            if (x.found) { var was = it.value; it.value = x.value; it.notes = ((it.notes ? it.notes + "; " : "") + x.note + (was != null ? " (was $" + was + ")" : "")).slice(0, 400); it.priced = x.meta; delete it.pnf; done++; } else { it.pnf = today; miss++; }
+            if (x.found && it.value != null && !it.priced && it.value !== x.value) {
+              return new Promise(function (res) { replaceOwn(it, x, function () { res(true); }, function () { res(false); }); }).then(function (yes) { if (yes) put(it, x); else sk.own++; save(); setTimeout(next, 150); });
+            }
+            if (x.found) put(it, x); else { it.pnf = today; miss++; }
             save(); setTimeout(next, 150);
           }).catch(function (e) { save(); render(); toast("Stopped after " + done + " updated: " + ((e && e.message) || "lookup failed") + "." + skipTxt()); });
         })();
+        function put(it, x) { var was = it.value; it.value = x.value; it.notes = ((it.notes ? it.notes + "; " : "") + x.note + (was != null ? " (was $" + was + ")" : "")).slice(0, 400); it.priced = x.meta; delete it.pnf; done++; }
       };
       bbar.appendChild(up);
     }
