@@ -74,7 +74,8 @@
   .bt .nn { display:block; font-size:13px; line-height:1.25; margin-top:4px; color:#d4d4dc; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; word-break:break-word; }
   .bt .q, .bt .wb { position:absolute; font-size:12.5px; font-weight:700; border-radius:6px; padding:0 5px; background:#000c; color:#fff; } .bt .q { right:4px; bottom:4px; } .bt .wb { left:4px; top:4px; color:#c4b5fd; }
   .bev-on { background:#fbbf24 !important; color:#1a1005 !important; border-color:#fbbf24 !important; }
-  a.cmp { display:inline-block; margin-top:6px; font-size:14px; color:#fbbf24; text-decoration:none; } a.cmp:hover { text-decoration:underline; }
+  button.cmp { display:inline-block; margin-top:6px; padding:0; background:none; border:0; border-radius:0; font-size:14px; font-weight:600; color:#fbbf24; cursor:pointer; } button.cmp:hover { text-decoration:underline; }
+  #pm { position:fixed; z-index:90; min-width:230px; max-width:min(92vw,320px); padding:6px; background:#141a26; border:1px solid var(--line); border-radius:12px; box-shadow:0 14px 34px #0009; } #pm a { display:block; padding:9px 12px; border-radius:8px; color:#f4f4f5; text-decoration:none; font-size:15px; } #pm a:hover, #pm a:focus-visible { background:#262d3d; } #pm small { display:block; color:#a1a1aa; font-size:13px; margin-top:1px; } #pm .hd { padding:6px 12px 4px; color:#a1a1aa; font-size:13px; }
   .thumb { position:relative; width:52px; height:52px; padding:0; border:1px solid var(--line); border-radius:8px; overflow:hidden; background:#0b0f17; cursor:pointer; }
   .thumb img { width:100%; height:100%; object-fit:cover; display:block; }
   .thumb .cnt { position:absolute; right:2px; bottom:2px; font-size:13px; font-weight:700; background:#000b; color:#fff; border-radius:6px; padding:0 4px; }
@@ -249,7 +250,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
       <div class="s2"><label for="cond">Condition / grade</label><input id="cond" maxlength="40" placeholder="VG+, PSA 9, MS-65…" /></div>
       <div class="s1"><label for="qty">Qty</label><input id="qty" type="number" min="1" value="1" /></div>
       <div class="s2"><label for="paid">Paid ($)</label><input id="paid" type="number" min="0" step="0.01" placeholder="0.00" /></div>
-      <div class="s2"><label for="value">Est. value ($)</label><input id="value" type="number" min="0" step="0.01" placeholder="0.00" /><a href="#" id="comps" class="cmp" target="_blank" rel="noopener noreferrer" title="Opens eBay's sold listings for this item in a new tab. Nothing is sent until you click.">Check sold prices \u2197</a></div>
+      <div class="s2"><label for="value">Est. value ($)</label><input id="value" type="number" min="0" step="0.01" placeholder="0.00" /><button type="button" id="comps" class="cmp" aria-haspopup="true" title="Opens a menu of places to look up what this sold for. Nothing is sent until you pick one.">Check prices \u25be</button></div>
       <div class="s2"><label for="status">Status</label><select id="status"><option value="own">Own it</option><option value="want">Want it</option></select></div>
     </div>
     <div class="ph"><label>Photos</label>
@@ -560,23 +561,41 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
         i.photos.forEach(function (p) { delPhoto(p).catch(function () {}); delete urlCache[p]; });
         items = items.filter(function (x) { return x.id !== i.id; }); save(); render(); }); };
       if (i.status === "want") { var fb = el("button", null, "Found it"); fb.style.cssText = "padding:6px 10px;margin-right:6px"; fb.onclick = function () { foundIt(i); }; act.appendChild(fb); }
-      var cu = compsUrl(i.name, i.detail, i.cond), ca = el("a", "cmp", "Sold prices \u2197"); ca.href = cu || "#"; ca.target = "_blank"; ca.rel = "noopener noreferrer"; ca.style.cssText = "margin:0 8px 0 0;font-size:14px"; ca.title = "Opens eBay's sold listings for this item in a new tab";
+      var ca = el("button", "cmp", "Prices \u25be"); ca.type = "button"; ca.style.cssText = "margin:0 8px 0 0;font-size:14px"; ca.title = "Look up what this sold for"; ca.onclick = function (e) { e.stopPropagation(); priceMenu(ca, i); };
       act.appendChild(ca); act.appendChild(eb); act.appendChild(dl); tr.appendChild(act);
       body.appendChild(tr);
     });
     bulkBar(list); renderBird(list);
   }
 
-  /* ---------- sold-price lookup: opens eBay's sold listings for the item, built from what you typed ---------- */
-  function compsUrl(name, detail, cond) {
-    var q = [name, detail, cond].map(function (x) { return (x || "").trim(); }).filter(Boolean).join(" ").replace(/\s+/g, " ").slice(0, 150);
-    return q ? "https://www.ebay.com/sch/i.html?_nkw=" + encodeURIComponent(q) + "&LH_Sold=1&LH_Complete=1&_sop=13" : "";
+  /* ---------- price lookup: a menu of places to see what this sold for, built from the item's own details ---------- */
+  function priceQuery(name, detail, cond) { return [name, detail, cond].map(function (x) { return (x || "").trim(); }).filter(Boolean).join(" ").replace(/\s+/g, " ").slice(0, 150); }
+  function certOf(notes) { var m = /PSA(?:\/DNA)?\s+cert(?:\s+ends)?\s+(\d{6,10})/i.exec(notes || ""); return m ? m[1] : ""; }
+  function priceLinks(it) {
+    var q = priceQuery(it.name, it.detail, it.cond); if (!q) return [];
+    var e = encodeURIComponent(q), out = [
+      ["eBay: sold listings", "Real recent sales, newest first", "https://www.ebay.com/sch/i.html?_nkw=" + e + "&LH_Sold=1&LH_Complete=1&_sop=13"],
+      ["PriceCharting", "Price guide by grade", "https://www.pricecharting.com/search-products?type=prices&q=" + e],
+      ["Google", "Search for sold prices and price guides", "https://www.google.com/search?q=" + encodeURIComponent(q + " sold price")]
+    ], c = certOf(it.notes);
+    if (c) out.push(["PSA certificate " + c, "Confirms the card and grade on PSA's site", "https://www.psacard.com/cert/" + c]);
+    return out;
   }
-  $("comps").onclick = function (e) {
-    var u = compsUrl($("name").value, $("detail").value, $("cond").value);
-    if (!u) { e.preventDefault(); flash("Type the item's name first, then check sold prices."); return; }
-    this.href = u;
-  };
+  var pm = null;
+  function closePm() { if (pm) { pm.remove(); pm = null; } }
+  function priceMenu(anchor, it) {
+    closePm(); var links = priceLinks(it);
+    if (!links.length) { flash("Type the item's name first, then check prices."); return; }
+    pm = el("div"); pm.id = "pm"; pm.setAttribute("role", "menu"); pm.appendChild(el("div", "hd", "Look up: " + it.name));
+    links.forEach(function (l) { var a = el("a"); a.href = l[2]; a.target = "_blank"; a.rel = "noopener noreferrer"; a.setAttribute("role", "menuitem"); a.appendChild(document.createTextNode(l[0] + " \u2197")); a.appendChild(el("small", null, l[1])); a.onclick = function () { setTimeout(closePm, 0); }; pm.appendChild(a); });
+    document.body.appendChild(pm);
+    var r = anchor.getBoundingClientRect(), w = pm.offsetWidth || 260, left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)), below = r.bottom + 6, h = pm.offsetHeight || 200;
+    pm.style.left = left + "px"; pm.style.top = (below + h > window.innerHeight ? Math.max(8, r.top - h - 6) : below) + "px";
+    var first = pm.querySelector("a"); if (first) first.focus();
+  }
+  document.addEventListener("click", function (e) { if (pm && !pm.contains(e.target)) closePm(); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") closePm(); });
+  $("comps").onclick = function (e) { e.stopPropagation(); priceMenu(this, { name: $("name").value, detail: $("detail").value, cond: $("cond").value, notes: $("notes").value }); };
 
   /* ---------- bird's-eye view: the same inventory, grouped by category as photo containers ---------- */
   var bevOn = false, bevShut = {};
