@@ -25,6 +25,20 @@
   .sk{height:84px;border-radius:14px;background:linear-gradient(90deg,#111827,#182033,#111827);background-size:200% 100%;animation:sh 1.2s infinite} @keyframes sh{to{background-position:-200% 0}}
   @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
   .card table{width:100%;border-collapse:collapse;font-size:14px} .card th,.card td{text-align:right;padding:7px 8px;border-top:1px solid #4d5160} .card th{color:#bcbcc6;font-weight:600;border-top:0} .card th:first-child,.card td:first-child{text-align:left}
+  .bkhead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:22px 0 4px;padding-top:16px;border-top:1px solid #4d5160} .bkhead h2{margin:0!important}
+  .pick{background:#0b0f17;color:#f4f4f5;border:1px solid var(--line);border-radius:10px;padding:6px 28px 6px 10px;font:inherit;font-size:13px;cursor:pointer} .pick:focus{outline:2px solid var(--amber);outline-offset:1px}
+  .bknote{color:var(--muted);font-size:12.5px;margin:0 0 10px}
+  .bk{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:12px} .bc{background:#0b0f17;border:1px solid #1f2937;border-radius:12px;padding:12px 14px 8px}
+  .bc h3{margin:0 0 10px;font-size:12px;letter-spacing:.7px;text-transform:uppercase;color:#aeb2bf;font-weight:700;display:flex;justify-content:space-between;gap:8px} .bc h3 small{font-weight:500;letter-spacing:0;text-transform:none;color:#8b90a0;font-size:11.5px}
+  .hb2{display:grid;grid-template-columns:minmax(80px,125px) 1fr 62px;align-items:center;gap:10px;margin:0 0 9px;font-size:13px} .hb2>span:first-child{color:#e4e4e7;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .hb2 .tr{background:#1f2937;border-radius:99px;height:7px;overflow:hidden} .hb2 .tr i{display:block;height:100%;background:linear-gradient(90deg,#b9811a,#fbbf24);border-radius:99px}
+  .hb2 b{text-align:right;font-weight:700} .hb2 b small{color:#8b90a0;font-weight:500;margin-left:5px;font-size:11.5px} .hb2.flow{grid-template-columns:1fr 0 40px} .hb2.flow>span:first-child{white-space:normal}
+  .dd{position:relative;width:auto;min-width:160px} .dd>button{width:100%;display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;background:#0b0f17;color:#f4f4f5;border:1px solid var(--line);border-radius:10px;padding:8px 12px;font:inherit;font-size:13.5px;cursor:pointer}
+  .dd>button::after{content:"";width:7px;height:7px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:translateY(-2px) rotate(45deg);flex:none;transition:transform .15s}
+  .dd.open>button::after{transform:translateY(2px) rotate(-135deg)} .dd.open>button,.dd>button:focus-visible{outline:2px solid var(--amber);outline-offset:1px}
+  .dd ul{position:absolute;z-index:50;right:0;min-width:100%;top:calc(100% + 6px);margin:0;padding:5px;list-style:none;max-height:260px;overflow-x:hidden;overflow-y:auto;background:#141a26;border:1px solid var(--line);border-radius:10px;box-shadow:0 14px 34px rgb(0 0 0/.55);display:none;width:max-content;max-width:min(92vw,340px);scrollbar-width:thin;scrollbar-color:#3f3f46 transparent}
+  .dd.open ul{display:block} .dd li{padding:8px 10px;border-radius:7px;cursor:pointer;white-space:nowrap;font-size:14px;display:flex;justify-content:space-between;gap:14px;text-overflow:ellipsis}
+  .dd li:hover,.dd li.act{background:#262d3d} .dd li[aria-selected=true]{color:var(--amber)} .dd li[aria-selected=true]::after{content:"\2713"} .dd select{display:none!important}
 </style>
 <body><div class="wrap">
 <div class="top"><a class="brand" href="/">Collect <span>&amp;</span> Crawl<em>Admin</em></a>
@@ -66,7 +80,39 @@ function visitors(o){var c=el("div","card");c.style.marginTop="18px",h=el("h2",n
     var t=el("table"),hr=el("tr");["Site","Today","Last 7 days","Last 30 days","Unique (30d)"].forEach(function(x){hr.appendChild(el("th",null,x))});t.appendChild(hr);
     var today=new Date().toISOString().slice(0,10),wk=new Date(Date.now()-6*864e5).toISOString().slice(0,10),tot=[0,0,0,0];
     ks.sort().forEach(function(k){var v=[0,0,0,0];d.sites[k].forEach(function(r){v[3]+=r.uniques;v[2]+=r.views;if(r.day>=wk)v[1]+=r.views;if(r.day===today)v[0]+=r.views});tot=tot.map(function(x,i){return x+v[i]});var tr=el("tr");tr.appendChild(el("td",null,k));[v[0],v[1],v[2],v[3]].forEach(function(x){tr.appendChild(el("td",null,x))});t.appendChild(tr)});
-    var tr=el("tr");tr.appendChild(el("td",null,"All"));tot.forEach(function(x){tr.appendChild(el("td",null,x))});t.appendChild(tr);c.appendChild(t)}).catch(function(){})}
+    var tr=el("tr");tr.appendChild(el("td",null,"All"));tot.forEach(function(x){tr.appendChild(el("td",null,x))});t.appendChild(tr);c.appendChild(t);breakdowns(c,d)}).catch(function(){})}
+function skin(sel){var w=el("div","dd"),btn=el("button"),ul=el("ul"),act=-1;btn.type="button";btn.setAttribute("aria-haspopup","listbox");ul.setAttribute("role","listbox");
+  sel.parentNode.insertBefore(w,sel);w.appendChild(btn);w.appendChild(ul);w.appendChild(sel);var lab=sel.getAttribute("aria-label");if(lab)btn.setAttribute("aria-label",lab);
+  function label(){var o=sel.options[sel.selectedIndex];btn.textContent=o?o.text:""}
+  function build(){ul.textContent="";Array.prototype.forEach.call(sel.options,function(o,i){var li=el("li",null,o.text);li.setAttribute("role","option");li.setAttribute("aria-selected",i===sel.selectedIndex?"true":"false");li.onclick=function(){pick(i)};ul.appendChild(li)})}
+  function pick(i){sel.selectedIndex=i;label();close();sel.dispatchEvent(new Event("change",{bubbles:true}))}
+  function open(){build();w.classList.add("open");act=sel.selectedIndex;btn.setAttribute("aria-expanded","true")}
+  function close(){w.classList.remove("open");btn.setAttribute("aria-expanded","false")}
+  function mark(){Array.prototype.forEach.call(ul.children,function(li,i){li.classList.toggle("act",i===act)})}
+  btn.onclick=function(){w.classList.contains("open")?close():open()};
+  btn.onkeydown=function(e){var n=sel.options.length;if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();if(!w.classList.contains("open"))open();act=(act+(e.key==="ArrowDown"?1:-1)+n)%n;mark()}else if((e.key==="Enter"||e.key===" ")&&w.classList.contains("open")){e.preventDefault();pick(act)}else if(e.key==="Escape")close()};
+  document.addEventListener("click",function f(e){if(!w.isConnected){document.removeEventListener("click",f);return}if(!w.contains(e.target))close()});label();return w}
+function breakdowns(c,d){var dm=d.dims||{},sites=Object.keys(dm).filter(function(k){return k!=="all"}).sort();
+  if(!dm.all){c.appendChild(el("div","empty","Breakdowns (device, browser, source, pages, time, filtered traffic) appear here once the sites send them. That starts after each site's next visit and report, within about 10 minutes."));return}
+  var top=el("div","bkhead"),sel=document.createElement("select");sel.className="pick";sel.setAttribute("aria-label","Site");
+  ["all"].concat(sites).forEach(function(k){var o=document.createElement("option");o.value=k;o.textContent=k==="all"?"All sites":k;sel.appendChild(o)});
+  top.appendChild(el("h2",null,"Who is visiting"));top.appendChild(sel);c.appendChild(top);skin(sel);
+  var note=el("p","bknote");c.appendChild(note);var wrap=el("div","bk");c.appendChild(wrap);
+  var NAMES=[["source","Where visitors came from"],["visitor","New or returning"],["device","Device"],["screen","Screen size"],["browser","Browser"],["os","Operating system"],["country","Country"],["page","Pages"],["weekday","Day of week"],["hour","Hour of day"]],DAYS=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
+  function pct(n,t){var p=100*n/t;return p>0&&p<1?"<1%":Math.round(p)+"%"}
+  function card(title,sub){var k=el("div","bc"),h=el("h3",null,title);if(sub)h.appendChild(el("small",null,sub));k.appendChild(h);wrap.appendChild(k);return k}
+  function row(k,label,n,t){var r=el("div","hb2"),l=el("span",null,label);l.title=label;r.appendChild(l);var tr=el("div","tr"),i=el("i");i.style.width=Math.max(2,Math.round(100*n/t))+"%";tr.appendChild(i);r.appendChild(tr);var v=el("b",null,pct(n,t));v.appendChild(el("small",null,n));r.appendChild(v);k.appendChild(r)}
+  function draw(){wrap.textContent="";var m=dm[sel.value]||{},any=false;
+    var views=0;Object.keys(d.sites).forEach(function(k){if(sel.value==="all"||k===sel.value)d.sites[k].forEach(function(r){views+=r.views})});
+    var fl=[];Object.keys(dm).forEach(function(to){if(to==="all"||(sel.value!=="all"&&to!==sel.value))return;(dm[to].source||[]).forEach(function(r){if(r[0].indexOf("link: ")===0)fl.push([r[0].slice(6),to,r[1]])})});
+    var shown=0;NAMES.forEach(function(n){var rows=m[n[0]];if(!rows||!rows.length)return;var t=rows.reduce(function(a,r){return a+r[1]},0);shown=Math.max(shown,t);
+      if(n[0]==="weekday")rows=rows.slice().sort(function(a,b){return DAYS.indexOf(a[0])-DAYS.indexOf(b[0])});else if(n[0]==="hour")rows=rows.slice().sort(function(a,b){return a[0]<b[0]?-1:1});else rows=rows.slice(0,6);
+      var k=card(n[1],t+" loads");rows.forEach(function(r){row(k,r[0],r[1],t)});any=true});
+    if(fl.length){fl.sort(function(a,b){return b[2]-a[2]});var k=card("Clicks between sites","from our own links");fl.slice(0,8).forEach(function(r){var x=el("div","hb2 flow");x.appendChild(el("span",null,r[0]+" → "+r[1]));x.appendChild(el("span"));x.appendChild(el("b",null,r[2]));k.appendChild(x)});any=true}
+    var f=m.filtered;if(f&&f.length){var bots=f.reduce(function(a,r){return a+r[1]},0),k=card("Filtered out, not counted",bots+" requests ("+pct(bots,bots+views||1)+" of traffic)");f.forEach(function(r){row(k,r[0],r[1],bots)});any=true}
+    note.textContent=any?"Share of page loads reported over the last 30 days. Counts only; nothing identifies a visitor.":"No breakdowns for this site yet.";
+    if(f&&f.length&&wrap.lastChild)wrap.lastChild.classList.add("bcf")}
+  sel.onchange=draw;draw()}
 function list(sum,items,cls){if(!items||!items.length)return null;var d=el("details"),s=el("summary");s.appendChild(document.createTextNode(sum+" "));s.appendChild(el("span","tag",items.length));d.appendChild(s);var u=el("ul");items.forEach(function(x){u.appendChild(el("li",null,x))});d.appendChild(u);return d}
 function data(f,o){o.textContent="";
   var c=el("div","card"),h=el("h2",null,"Data freshness");h.appendChild(el("small",null,f.ran?"last run "+new Date(f.ran*1000).toLocaleString():"never run"));c.appendChild(h);

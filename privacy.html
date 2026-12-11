@@ -43,7 +43,7 @@
 <p>CardCrawl, RecordCrawl, BladeCrawl, CoinCrawl, ComicCrawl and Hauntings are read-only directories of shows near you. Search by ZIP, radius, state and date, and see them on a map.</p>
 <div class="cards">
   <div class="card"><b>Dates are checked by hand</b><span>A show is listed as confirmed only when the organizer's own page, a club or the venue states the date. Anything else carries an amber “Unconfirmed date” badge.</span></div>
-  <div class="card"><b>Nothing for sale</b><span>No marketplace, no ads, no tracking scripts. We count page visits without cookies or personal data. “Use my location” is used only to find nearby shows.</span></div>
+  <div class="card"><b>Nothing for sale</b><span>No marketplace, no ads, no tracking scripts. We count page visits without cookies or personal data, and only as anonymous totals: device type, browser, where the visit came from (the referring site's name, never your address), the page, the time of day and, on some sites, the country. To tell new visitors from returning ones, your browser keeps the date of your last visit on your own device. It is never sent to us: we only count “new” or “returning”. Clearing your browser data removes it. “Use my location” is used only to find nearby shows.</span></div>
   <div class="card"><b>Always confirm</b><span>Dates and venues change. Use the organizer link on each show before you travel.</span></div>
 </div>
 
@@ -106,4 +106,5 @@
 <p><a href="/collection.html">Open My collection →</a></p>
 
 <p class="foot">Collect &amp; Crawl is a small independent project, and this page describes what the software actually does. If that changes, this page changes with it.</p>
-</div></body>
+</div><script>(function(){try{var t=new Date().toISOString().slice(0,10),p=null,k="cc_last_visit";try{p=localStorage.getItem(k);localStorage.setItem(k,t)}catch(e){}var d=p&&/^\d{4}-\d\d-\d\d$/.test(p)?Math.round((Date.parse(t)-Date.parse(p))/864e5):-1,v=d<0?"new":d<1?"same":d<=7?"week":"older";setTimeout(function(){if(document.visibilityState==="visible"&&navigator.sendBeacon)navigator.sendBeacon("/api/b?w="+Math.round(window.innerWidth||0)+"&v="+v)},2000)}catch(e){}})()</script>
+</body>

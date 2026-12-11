@@ -36,3 +36,4 @@ document.getElementById("f").onsubmit=function(e){e.preventDefault();var b=docum
  .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.detail||"Couldn't send");})}).then(function(){document.getElementById("f").style.display="none";document.getElementById("done").style.display="block"})
  .catch(function(x){document.getElementById("err").textContent=x.message;b.disabled=false});};
 </script>
+<script>(function(){try{var t=new Date().toISOString().slice(0,10),p=null,k="cc_last_visit";try{p=localStorage.getItem(k);localStorage.setItem(k,t)}catch(e){}var d=p&&/^\d{4}-\d\d-\d\d$/.test(p)?Math.round((Date.parse(t)-Date.parse(p))/864e5):-1,v=d<0?"new":d<1?"same":d<=7?"week":"older";setTimeout(function(){if(document.visibilityState==="visible"&&navigator.sendBeacon)navigator.sendBeacon("/api/b?w="+Math.round(window.innerWidth||0)+"&v="+v)},2000)}catch(e){}})()</script>

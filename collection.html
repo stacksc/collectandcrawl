@@ -425,6 +425,36 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
     if (!d.length) return;
     b.appendChild(el("span", null, d.length + (d.length === 1 ? " item needs" : " items need") + " a name."));
     var go = el("button", null, "Name them →"); go.onclick = function () { edit(d[0].id); }; b.appendChild(go);
+    if (aiOn && meta && meta.email) {
+      var ai = el("button", "ghost", "Identify all from photos"); ai.id = "identall"; ai.onclick = identifyDrafts; b.appendChild(ai);
+      b.appendChild(el("span", "note", "")).id = "identmsg";
+    }
+  }
+  /* identify every draft from its photo, one at a time; stops at your daily limit. Results are suggestions: check them. */
+  var identBusy = false;
+  function identifyDrafts() {
+    if (identBusy) return; identBusy = true;
+    var todo = items.filter(function (x) { return x.draft && x.photos && x.photos[0]; }), done = 0, failed = 0, msg = $("identmsg"), btn = $("identall"), stopWhy = "";
+    btn.disabled = true;
+    function say(t) { var m = $("identmsg"); if (m) m.textContent = t; }
+    function next(i) {
+      if (i >= todo.length || stopWhy) return Promise.resolve();
+      var it = todo[i]; say("Identifying " + (i + 1) + " of " + todo.length + "…");
+      return getPhoto(it.photos[0]).then(function (blob) {
+        if (!blob) throw new Error("no photo");
+        return fetch("/api/identify", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "image/jpeg" }, body: blob });
+      }).then(function (r) { return r.json().then(function (j) { if (!r.ok) { var e = new Error(j.detail || "Error"); e.status = r.status; throw e; } return j; }); }).then(function (g) {
+        if (g.name) {
+          it.name = g.name; it.detail = g.detail || it.detail; it.cond = g.cond || it.cond; if (HOBBIES[g.hobby]) it.hobby = g.hobby;
+          it.notes = ("Auto-identified (" + g.confidence + " confidence): check it. " + (g.notes || "")).slice(0, 400); delete it.draft; done++;
+        } else failed++;
+        if (done % 5 === 0) { save(); render(); }
+      }).catch(function (e) { if (e.status === 429 || e.status === 503 || e.status === 401) stopWhy = e.message; else failed++; }).then(function () { return next(i + 1); });
+    }
+    next(0).then(function () {
+      save(); render(); identBusy = false;
+      flash(done + " identified" + (failed ? ", " + failed + " couldn't be read" : "") + (stopWhy ? ". Stopped: " + stopWhy : ". Please check the names."));
+    });
   }
 
   /* ---------- charts: value over time (from when you added items) and value by hobby ---------- */
@@ -1463,11 +1493,12 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
   }
   var _draw = drawAcct; drawAcct = function () { _draw(); drawSettings(); };
   drawAcct();
-  api("/api/me", "GET").then(function (m) { api("/api/prefs", "GET").then(function (p) { if (p.mode && p.mode !== mode) setMode(p.mode, false, true); }).catch(function () {}); meta.email = m.email; aiOn = !!m.ai; isAdmin = !!m.admin; saveMeta(); drawAcct(); showIdent(); doSync(); if (tab === "crawls") renderCrawls(); }).catch(function (e) { if (e.status === 401 && meta.email) { meta.email = null; saveMeta(); drawAcct(); } });
+  api("/api/me", "GET").then(function (m) { api("/api/prefs", "GET").then(function (p) { if (p.mode && p.mode !== mode) setMode(p.mode, false, true); }).catch(function () {}); meta.email = m.email; aiOn = !!m.ai; isAdmin = !!m.admin; saveMeta(); drawAcct(); showIdent(); renderDrafts(); doSync(); if (tab === "crawls") renderCrawls(); }).catch(function (e) { if (e.status === 401 && meta.email) { meta.email = null; saveMeta(); drawAcct(); } });
   ['hobby', 'status', 'fh', 'fs'].forEach(function (id) { skin($(id)); });
   renderModebar(); renderTabs();
   render();
 })();
 </script>
+<script>(function(){try{var t=new Date().toISOString().slice(0,10),p=null,k="cc_last_visit";try{p=localStorage.getItem(k);localStorage.setItem(k,t)}catch(e){}var d=p&&/^\d{4}-\d\d-\d\d$/.test(p)?Math.round((Date.parse(t)-Date.parse(p))/864e5):-1,v=d<0?"new":d<1?"same":d<=7?"week":"older";setTimeout(function(){if(document.visibilityState==="visible"&&navigator.sendBeacon)navigator.sendBeacon("/api/b?w="+Math.round(window.innerWidth||0)+"&v="+v)},2000)}catch(e){}})()</script>
 </body>
 </html>

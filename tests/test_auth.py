@@ -274,7 +274,7 @@ def test_digest(caplog, monkeypatch):
         c.put("/api/prefs", json={"zip": "60142", "radius": 50})
         assert c.put("/api/digest", json={"enabled": True}).json()["enabled"] is True
         assert main.run_digest() == 1 and main.run_digest() == 0  # once per week
-        assert "not yet confirmed" in sent[-1][2] and "k=digest" in sent[-1][2]
+        assert "[DATE NOT CONFIRMED]" in sent[-1][2] and "haven't confirmed" in sent[-1][2] and "k=digest" in sent[-1][2]
         m = re.search(r"unsubscribe\?u=(\d+)&t=([\w-]+)&k=digest", sent[-1][2])
         assert c.post("/api/unsubscribe", data={"u": m.group(1), "t": m.group(2), "k": "digest"}).status_code == 200
         assert c.get("/api/digest").json()["enabled"] is False

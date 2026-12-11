@@ -7,6 +7,7 @@ primary_region = 'ord'
 [env]
   SITE_URL = 'https://collectandcrawl.cloud'
   HUB_DB = '/data/hub.db'
+  AI_PER_USER_DAY = "100"
 
 [[mounts]]
   source = 'hub_data'

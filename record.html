@@ -89,3 +89,4 @@ function run(){var z=$("z").value.trim(),err=$("err");err.textContent="";
 $("z").value=localStorage.getItem(ZK)||"";$("z").addEventListener("input",go);$("q").addEventListener("input",go);drawChips();
 api("/api/me").then(function(){me=true;return api("/api/visits")}).then(function(d){(d.visits||[]).forEach(function(v){have[v.key]=1})}).catch(function(){}).then(function(){$("gate").hidden=me;if($("z").value)run()});
 </script></html>
+<script>(function(){try{var t=new Date().toISOString().slice(0,10),p=null,k="cc_last_visit";try{p=localStorage.getItem(k);localStorage.setItem(k,t)}catch(e){}var d=p&&/^\d{4}-\d\d-\d\d$/.test(p)?Math.round((Date.parse(t)-Date.parse(p))/864e5):-1,v=d<0?"new":d<1?"same":d<=7?"week":"older";setTimeout(function(){if(document.visibilityState==="visible"&&navigator.sendBeacon)navigator.sendBeacon("/api/b?w="+Math.round(window.innerWidth||0)+"&v="+v)},2000)}catch(e){}})()</script>

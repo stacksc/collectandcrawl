@@ -105,6 +105,7 @@ CREATE INDEX IF NOT EXISTS meetups_show ON meetups(site, show_id);
 CREATE TABLE IF NOT EXISTS reports (meetup_id INTEGER NOT NULL, reporter INTEGER NOT NULL, created INTEGER NOT NULL, PRIMARY KEY (meetup_id, reporter));
 CREATE TABLE IF NOT EXISTS suggestions (id INTEGER PRIMARY KEY AUTOINCREMENT, created INTEGER NOT NULL, source TEXT NOT NULL DEFAULT '', name TEXT NOT NULL, dates TEXT NOT NULL, place TEXT NOT NULL, link TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '', contact TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'new');
 CREATE TABLE IF NOT EXISTS feedback (id INTEGER PRIMARY KEY AUTOINCREMENT, created INTEGER NOT NULL, source TEXT NOT NULL, message TEXT NOT NULL, contact TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS hit_dims (site TEXT NOT NULL, day TEXT NOT NULL, dim TEXT NOT NULL, val TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (site, day, dim, val));
 CREATE TABLE IF NOT EXISTS hits (site TEXT NOT NULL, day TEXT NOT NULL, views INTEGER NOT NULL DEFAULT 0, uniques INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (site, day));
 CREATE TABLE IF NOT EXISTS freshness_runs (id INTEGER PRIMARY KEY AUTOINCREMENT, ran INTEGER NOT NULL, report TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS reminders (user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, enabled INTEGER NOT NULL DEFAULT 0, token TEXT NOT NULL);
@@ -741,7 +742,7 @@ async def identify(req: Request, resp: Response):
 
 # ───────────── visitor counts reported by the crawler sites (daily totals only; no IPs or ids ever reach the hub) ─────────────
 HIT_KEY = os.getenv("HIT_KEY", "")
-HIT_SITES = {"cardcrawl", "recordcrawl", "bladecrawl", "coincrawl", "comiccrawl", "hauntings"}
+HIT_SITES = {"collectandcrawl", "cardcrawl", "recordcrawl", "bladecrawl", "coincrawl", "comiccrawl", "hauntings"}
 
 
 class HitsIn(BaseModel):
@@ -749,6 +750,23 @@ class HitsIn(BaseModel):
     day: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
     views: int = Field(ge=0, le=1_000_000)
     uniques: int = Field(ge=0, le=1_000_000)
+    dims: dict[str, dict[str, int]] = {}
+
+
+HIT_DIMS = {"visitor", "screen", "device", "browser", "os", "source", "country", "hour", "weekday", "page", "filtered"}
+
+
+def _store_hits(site: str, day: str, views: int, uniques: int, dims: dict | None = None) -> None:
+    with db() as c:
+        c.execute("INSERT INTO hits(site,day,views,uniques) VALUES(?,?,?,?) ON CONFLICT(site,day) DO UPDATE SET views=views+excluded.views, uniques=uniques+excluded.uniques",
+                  (site, day, views, uniques))
+        for dim, vals in (dims or {}).items():
+            if dim not in HIT_DIMS:
+                continue
+            for val, n in list(vals.items())[:60]:
+                c.execute("INSERT INTO hit_dims(site,day,dim,val,n) VALUES(?,?,?,?,?) ON CONFLICT(site,day,dim,val) DO UPDATE SET n=n+excluded.n",
+                          (site, day, dim, str(val)[:60], max(0, min(int(n), 1_000_000))))
+        c.execute("DELETE FROM hit_dims WHERE day < date('now','-400 days')")
 
 
 @app.post("/api/hits", include_in_schema=False)
@@ -758,9 +776,8 @@ def post_hits(body: HitsIn, req: Request):
         raise HTTPException(403, "No")
     if body.site not in HIT_SITES:
         raise HTTPException(400, "Unknown site")
+    _store_hits(body.site, body.day, body.views, body.uniques, body.dims)
     with db() as c:
-        c.execute("INSERT INTO hits(site,day,views,uniques) VALUES(?,?,?,?) ON CONFLICT(site,day) DO UPDATE SET views=views+excluded.views, uniques=uniques+excluded.uniques",
-                  (body.site, body.day, body.views, body.uniques))
         c.execute("DELETE FROM hits WHERE day < date('now','-400 days')")
     return {"ok": True}
 
@@ -770,10 +787,16 @@ def admin_hits(req: Request, resp: Response):
     require_admin(req, resp)
     with db() as c:
         rows = c.execute("SELECT site, day, views, uniques FROM hits WHERE day >= date('now','-29 days') ORDER BY day").fetchall()
+        dr = c.execute("SELECT site, dim, val, SUM(n) n FROM hit_dims WHERE day >= date('now','-29 days') GROUP BY site, dim, val").fetchall()
     sites: dict = {}
     for r in rows:
         sites.setdefault(r["site"], []).append({"day": r["day"], "views": r["views"], "uniques": r["uniques"]})
-    return {"sites": sites, "on": bool(HIT_KEY)}
+    dims: dict = {}
+    for r in dr:
+        for key in (r["site"], "all"):
+            dims.setdefault(key, {}).setdefault(r["dim"], {})
+            dims[key][r["dim"]][r["val"]] = dims[key][r["dim"]].get(r["val"], 0) + r["n"]
+    return {"sites": sites, "on": bool(HIT_KEY), "dims": {k: {d: sorted(v.items(), key=lambda x: -x[1])[:30] for d, v in ds.items()} for k, ds in dims.items()}}
 
 
 # ───────────── owner dashboard: totals only, never individual emails or items ─────────────
@@ -1226,11 +1249,14 @@ def _weekend_shows(zip_: str, radius: int) -> list[tuple[str, dict]]:
 
 def _digest_text(hits: list, radius: int, link: str) -> str:
     lines = []
+    unconfirmed = sum(1 for _, h in hits if h.get("source") == "listing")
     for site, h in hits:
         when = h["start_date"] + (f" to {h['end_date']}" if h.get("end_date") and h["end_date"] != h["start_date"] else "")
-        tag = " (date not yet confirmed with the organizer)" if h.get("source") == "listing" else ""
-        lines.append(f"- {h['name']}: {when}{tag}\n  {h.get('city')}, {h.get('state_abbrev')}" + (f" · {round(h['distance_mi'])} mi away" if h.get("distance_mi") is not None else "") + f"\n  https://{site}/show/{h['id']}")
-    return (f"Shows within {radius} miles of you this weekend:\n\n" + "\n".join(lines) + "\n\nDates change, so confirm with the organizer before you go.\n\n" + link)
+        flag = "[DATE NOT CONFIRMED] " if h.get("source") == "listing" else ""
+        lines.append(f"- {flag}{h['name']}: {when}\n  {h.get('city')}, {h.get('state_abbrev')}" + (f" · {round(h['distance_mi'])} mi away" if h.get("distance_mi") is not None else "") + f"\n  https://{site}/show/{h['id']}")
+    warn = (f"Heads up: {unconfirmed} of the {len(hits)} below {'has a date' if unconfirmed == 1 else 'have dates'} we haven't confirmed with the organizer "
+            f"(marked [DATE NOT CONFIRMED]). Check the organizer's website or social page before you drive.\n\n") if unconfirmed else ""
+    return (f"Shows within {radius} miles of you this weekend:\n\n" + warn + "\n".join(lines) + "\n\nDates change, so confirm with the organizer before you go.\n\n" + link)
 
 
 def run_digest(force_user: int | None = None) -> int:
@@ -1373,6 +1399,18 @@ def sync(body: SyncIn, req: Request, resp: Response):
     return {"srv": srv, "items": [{"id": r["id"], "updated": r["updated"], "deleted": bool(r["deleted"]), "data": json.loads(r["data"]) if r["data"] else None} for r in rows]}
 
 
+@app.post("/api/b", include_in_schema=False, status_code=204)
+def screen_beacon(req: Request, w: int = 0, v: str = ""):
+    try:
+        from . import hits
+        hits.SITE = hits.SITE or "collectandcrawl"
+        hits.SINK = hits.SINK or _store_hits
+        hits.beacon(req, w, v)
+    except Exception:
+        pass
+    return Response(status_code=204)
+
+
 @app.get("/api/health")
 def health():
     return {"ok": True}
@@ -1456,6 +1494,14 @@ def static(path: str, req: Request):
             raise HTTPException(404, "Not found")
     if not f:
         raise HTTPException(404, "Not found")
+    if f and f.endswith(".html") and f != "admin.html":  # the hub's own pages count too, so hub-to-crawler traffic has a start
+        try:
+            from . import hits
+            hits.SITE = hits.SITE or "collectandcrawl"
+            hits.SINK = hits.SINK or _store_hits
+            hits.record(req, "/" + path.strip("/"))
+        except Exception:
+            pass
     types = {".webmanifest": "application/manifest+json", ".js": "text/javascript", ".css": "text/css"}
     return FileResponse(ROOT / f, media_type=types.get(Path(f).suffix), headers={"Cache-Control": "no-cache"})
 
