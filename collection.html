@@ -3,6 +3,15 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="stylesheet" href="/leaflet/leaflet.css">
+<style>
+  #pane-crawls .hint{color:#bcbcc6;font-size:13px;margin:0} #cmap{position:relative;z-index:0;isolation:isolate;height:320px;border-radius:14px;border:1px solid #4d5160;margin:12px 0;background:#0a0e16}
+  #pane-crawls .leaflet-container{font:inherit} #pane-crawls .leaflet-popup-content-wrapper,#pane-crawls .leaflet-popup-tip{background:#141a26;color:#f4f4f5} #pane-crawls .leaflet-popup-content a{color:#fbbf24}
+  .cfilter{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 4px} .cfilter button{padding:6px 12px;font-size:13px;border-radius:999px;background:transparent;border:1px solid #6b7080;color:#cfcfd8} .cfilter button[aria-pressed=true]{background:#fbbf24;border-color:#fbbf24;color:#1a1005}
+  .visit{background:#111827;border:1px solid #3a3f4d;border-radius:14px;padding:14px 16px;margin-top:10px} .visit .top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start} .visit b{font-size:16px} .visit small{display:block;color:#bcbcc6;font-size:13px;margin-top:2px}
+  .visit .stars{color:#fbbf24;letter-spacing:2px;white-space:nowrap} .visit .note{margin:8px 0 0;color:#e4e4e7;font-size:14px;white-space:pre-wrap} .visit .vedit{display:grid;gap:8px;margin-top:10px} .visit .vedit[hidden]{display:none}
+  @media (max-width:640px){#cmap{height:260px} .visit .vedit input,.visit .vedit select,.visit .vedit textarea{font-size:16px}}
+</style>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="theme-color" content="#0b0f17">
@@ -204,6 +213,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
   <div id="modebar" class="modebar"></div>
   <div id="tabs" class="tabs" role="tablist" aria-label="Sections"></div>
   <div id="pane-calc" hidden></div>
+  <div id="pane-crawls" hidden></div>
   <div id="pane-work"><div id="shows" hidden></div><div id="hunt" hidden></div></div>
   <div id="pane-inv">
   <div id="welcome" class="acct" hidden><b>Welcome. Start by adding something you own or want.</b><div class="note" style="margin:6px 0 0">Fill in the form below (just a name is enough), or use “Snap” to photograph an item. Everything stays on this device unless you sign in.</div></div>
@@ -255,6 +265,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
   <p class="note">Privacy: without an account this page keeps your items and photos only in this browser and sends them nowhere. Clearing your browser data erases them, so use “Back up (with photos)”. Signed in, your items and photos also sync to your account (see <a href="/privacy">how it works &amp; privacy</a>). On iPhone, adding this page to your Home Screen helps stop Safari from clearing it. To move to another device, export here and import there.</p>
 </div>
 <div id="box" hidden role="dialog" aria-modal="true" aria-label="Photos"><button type="button" id="boxx" class="ghost">Close ✕</button><div id="boxin"></div></div>
+<script src="/leaflet/leaflet.js"></script>
 <script>
 (function () {
   var HOBBIES = { cards: "Cards", records: "Records", coins: "Coins & currency", knives: "Knives", comics: "Comics & toys", minerals: "Minerals & fossils", hauntings: "Hauntings & oddities", other: "Other" };
@@ -995,7 +1006,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
   var SITE_HOBBY = { "cardcrawl.cloud": "cards", "recordcrawl.cloud": "records", "bladecrawl.cloud": "knives", "coincrawl.cloud": "coins", "comiccrawl.cloud": "comics" };
   var SITE_NAME = { "cardcrawl.cloud": "CardCrawl", "recordcrawl.cloud": "RecordCrawl", "bladecrawl.cloud": "BladeCrawl", "coincrawl.cloud": "CoinCrawl", "comiccrawl.cloud": "ComicCrawl" };
 
-  var tab = (["work", "calc"].indexOf(localStorage.getItem("collectandcrawl.tab")) >= 0 ? localStorage.getItem("collectandcrawl.tab") : "inv");
+  var tab = (["work", "calc", "crawls"].indexOf(localStorage.getItem("collectandcrawl.tab")) >= 0 ? localStorage.getItem("collectandcrawl.tab") : "inv");
   if (action === "calc" && tab === "work") tab = "calc"; if (action !== "calc" && tab === "calc") tab = "work";
   /* Profit calculator: pick owned items, set a sell price, see gain/loss. Nothing here changes your items. */
   var calcSel = {}, calcPrice = {}, calcFee = parseFloat(localStorage.getItem("cc.calc.fee") || "0") || 0;
@@ -1136,12 +1147,70 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
     paint();
     renderInsights(root, own, function () { return own.filter(function (i) { return calcSel[i.id] && !isNaN(parseFloat(calcPrice[i.id])); }).map(function (i) { return { name: i.name, detail: i.detail, cond: i.cond, qty: i.qty || 1, price: parseFloat(calcPrice[i.id]) }; }); });
   }
+  // ---------- My crawls: a private journal of places you have been (saved on your account) ----------
+  var visits = null, vFilter = "all", vMap = null, vLayer = null, VCOL = { "cardcrawl.cloud": "#fbbf24", "recordcrawl.cloud": "#67e8f9", "bladecrawl.cloud": "#f87171", "coincrawl.cloud": "#a3e635", "comiccrawl.cloud": "#c084fc", "hauntings.cloud": "#e879f9" };
+  var VNAME = { "cardcrawl.cloud": "CardCrawl", "recordcrawl.cloud": "RecordCrawl", "bladecrawl.cloud": "BladeCrawl", "coincrawl.cloud": "CoinCrawl", "comiccrawl.cloud": "ComicCrawl", "hauntings.cloud": "Hauntings" };
+  function renderCrawls() {
+    var root = $("pane-crawls"); root.textContent = "";
+    var card = el("div", "hunt"); card.appendChild(el("h2", null, "My crawls"));
+    card.appendChild(el("p", "hint", "Every show and haunting you've been to, with your own notes. Tap \u201cI went here\u201d on any crawler site to add one. Only you can see this."));
+    root.appendChild(card);
+    if (!meta.email) { card.appendChild(el("p", "hint", "Sign in to keep a journal of the places you've been.")).style.marginTop = "12px"; return; }
+    if (visits === null) { card.appendChild(el("p", "hint", "Loading\u2026")).style.marginTop = "12px"; api("/api/visits", "GET").then(function (d) { visits = d.visits || []; if (tab === "crawls") renderCrawls(); }).catch(function () { visits = []; if (tab === "crawls") renderCrawls(); }); return; }
+    if (!visits.length) { var e = el("p", "hint", "Nothing here yet. Open a show or a haunted place on any crawler and tap \u201cI went here\u201d."); e.style.marginTop = "12px"; card.appendChild(e); return; }
+    var sites = {}; visits.forEach(function (v) { sites[v.site] = (sites[v.site] || 0) + 1; });
+    var fl = el("div", "cfilter"); [["all", "All (" + visits.length + ")"]].concat(Object.keys(sites).sort().map(function (k) { return [k, (VNAME[k] || k) + " (" + sites[k] + ")"]; })).forEach(function (x) {
+      var b = el("button", null, x[1]); b.type = "button"; b.setAttribute("aria-pressed", String(vFilter === x[0])); b.onclick = function () { vFilter = x[0]; renderCrawls(); }; fl.appendChild(b); });
+    card.appendChild(fl);
+    var shown = visits.filter(function (v) { return vFilter === "all" || v.site === vFilter; });
+    var pts = shown.filter(function (v) { return v.lat != null && v.lon != null; });
+    if (pts.length && window.L) {
+      var mp = el("div"); mp.id = "cmap"; card.appendChild(mp);
+      if (vMap) { vMap.remove(); vMap = null; }
+      vMap = L.map(mp, { scrollWheelZoom: false, dragging: !L.Browser.mobile, tap: false });
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, attribution: "\u00a9 OpenStreetMap contributors" }).addTo(vMap);
+      var bnds = [];
+      pts.forEach(function (v) {
+        var m = L.circleMarker([v.lat, v.lon], { radius: 8, color: "#0b0f17", weight: 2, fillColor: VCOL[v.site] || "#fbbf24", fillOpacity: .95 }).addTo(vMap);
+        var c = el("div"); var nm = v.url ? el("a", null, v.name) : el("b", null, v.name); if (v.url) { nm.href = v.url; nm.target = "_blank"; nm.rel = "noopener"; } c.appendChild(nm);
+        c.appendChild(el("small", null, " " + [v.place, v.visited].filter(Boolean).join(" \u00b7 "))); m.bindPopup(c); bnds.push([v.lat, v.lon]); });
+      vMap.fitBounds(bnds, { padding: [30, 30], maxZoom: 9 });
+      if (L.Browser.mobile) card.appendChild(el("p", "hint", "Pinch to zoom the map with two fingers. One finger scrolls the page."));
+    }
+    shown.forEach(function (v) { root.appendChild(visitCard(v)); });
+  }
+  function visitCard(v) {
+    var c = el("div", "visit"), top = el("div", "top"), lf = el("div");
+    var nm = v.url ? el("a", null, v.name) : el("b", null, v.name); if (v.url) { nm.href = v.url; nm.target = "_blank"; nm.rel = "noopener"; nm.style.fontWeight = "700"; nm.style.fontSize = "16px"; nm.style.color = "#fbbf24"; }
+    lf.appendChild(nm); lf.appendChild(el("small", null, [VNAME[v.site] || v.site, v.place, v.visited].filter(Boolean).join(" \u00b7 ")));
+    top.appendChild(lf); if (v.rating) { var st = el("span", "stars", "\u2605".repeat(v.rating) + "\u2606".repeat(5 - v.rating)); st.setAttribute("aria-label", v.rating + " of 5 stars"); top.appendChild(st); }
+    c.appendChild(top); if (v.note) c.appendChild(el("p", "note", v.note));
+    var ed = el("div", "vedit"); ed.hidden = true;
+    var dt = el("input"); dt.type = "date"; dt.value = v.visited || ""; dt.setAttribute("aria-label", "Date visited");
+    var rt = el("select"); rt.setAttribute("aria-label", "Rating"); [["0", "No rating"], ["1", "\u2605 1"], ["2", "\u2605 2"], ["3", "\u2605 3"], ["4", "\u2605 4"], ["5", "\u2605 5"]].forEach(function (o) { var op = el("option", null, o[1]); op.value = o[0]; if (String(v.rating || 0) === o[0]) op.selected = true; rt.appendChild(op); });
+    var nt = el("textarea"); nt.rows = 3; nt.maxLength = 1000; nt.placeholder = "What did you find? Who did you meet? Would you go again?"; nt.value = v.note || ""; nt.setAttribute("aria-label", "Notes");
+    var row = el("div"); row.style.cssText = "display:flex;gap:8px;flex-wrap:wrap";
+    var sv = el("button", null, "Save"); sv.type = "button"; var cn = el("button", "ghost sm", "Cancel"); cn.type = "button";
+    sv.onclick = function () {
+      sv.disabled = true;
+      var body = { site: v.site, name: v.name, place: v.place || "", url: v.url || "", visited: dt.value, rating: parseInt(rt.value, 10) || 0, note: nt.value.trim() }; if (v.lat != null) { body.lat = v.lat; body.lon = v.lon; }
+      api("/api/visits/" + encodeURIComponent(v.key), "PUT", body).then(function () { Object.assign(v, body); visits.sort(function (a, b) { return String(b.visited || "").localeCompare(String(a.visited || "")); }); renderCrawls(); }).catch(function () { sv.disabled = false; notify("Couldn't save that. Check your connection and try again."); });
+    };
+    cn.onclick = function () { ed.hidden = true; eb.hidden = false; };
+    row.appendChild(sv); row.appendChild(cn); ed.appendChild(dt); ed.appendChild(rt); ed.appendChild(nt); ed.appendChild(row); c.appendChild(ed);
+    var act = el("div"); act.style.cssText = "margin-top:10px;display:flex;gap:8px";
+    var eb = el("button", "ghost sm", "Edit"); eb.type = "button"; eb.onclick = function () { ed.hidden = false; eb.hidden = true; };
+    var rm = el("button", "danger sm", "Remove"); rm.type = "button";
+    rm.onclick = function () { ask("Remove \u201c" + v.name + "\u201d from your crawls?", "Remove", function () { api("/api/visits/" + encodeURIComponent(v.key), "DELETE").then(function () { visits = visits.filter(function (x) { return x.key !== v.key; }); renderCrawls(); }).catch(function () { notify("Couldn't remove that. Try again."); }); }); };
+    act.appendChild(eb); act.appendChild(rm); c.appendChild(act);
+    return c;
+  }
   function setTab(t) { tab = t; try { localStorage.setItem("collectandcrawl.tab", t); } catch (e) {} renderTabs(); }
   function renderTabs() {
     var b = $("tabs"); b.textContent = "";
-    [["inv", "Inventory"], action === "calc" ? ["calc", "Profit calculator"] : ["work", mode === "seller" ? "Selling" : "Hunting"]].forEach(function (x) {
+    [["inv", "Inventory"], action === "calc" ? ["calc", "Profit calculator"] : ["work", mode === "seller" ? "Selling" : "Hunting"], ["crawls", "My crawls"]].forEach(function (x) {
       var t = el("button", null, x[1]); t.type = "button"; t.setAttribute("role", "tab"); t.setAttribute("aria-selected", String(tab === x[0])); t.onclick = function () { setTab(x[0]); }; b.appendChild(t); });
-    $("pane-inv").hidden = tab !== "inv"; $("pane-work").hidden = tab !== "work"; $("pane-calc").hidden = tab !== "calc"; renderShows(); renderHunt(); if (tab === "calc") renderCalc();
+    $("pane-inv").hidden = tab !== "inv"; $("pane-work").hidden = tab !== "work"; $("pane-calc").hidden = tab !== "calc"; $("pane-crawls").hidden = tab !== "crawls"; renderShows(); renderHunt(); if (tab === "calc") renderCalc(); if (tab === "crawls") renderCrawls();
   }
   function renderHunt() {
     var w = $("hunt"); w.textContent = ""; w.hidden = mode !== "buyer"; if (mode !== "buyer" || tab !== "work") return;

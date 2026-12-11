@@ -112,6 +112,7 @@ CREATE TABLE IF NOT EXISTS reminder_log (user_id INTEGER NOT NULL REFERENCES use
 CREATE TABLE IF NOT EXISTS digest (user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, enabled INTEGER NOT NULL DEFAULT 0, token TEXT NOT NULL, last_week TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS prefs (user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS stars (user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, key TEXT NOT NULL, data TEXT NOT NULL, added INTEGER NOT NULL, PRIMARY KEY (user_id, key));
+CREATE TABLE IF NOT EXISTS visits (user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, key TEXT NOT NULL, data TEXT NOT NULL, added INTEGER NOT NULL, PRIMARY KEY (user_id, key));
 CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires INTEGER NOT NULL, ttl INTEGER NOT NULL DEFAULT 15552000);
 CREATE TABLE IF NOT EXISTS items (user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, id TEXT NOT NULL, data TEXT, updated INTEGER NOT NULL,
   deleted INTEGER NOT NULL DEFAULT 0, srv INTEGER NOT NULL, PRIMARY KEY (user_id, id));
@@ -417,6 +418,69 @@ def del_star(key: str, req: Request, resp: Response):
     u = current_user(req, resp)
     with db() as c:
         c.execute("DELETE FROM stars WHERE user_id=? AND key=?", (u["id"], key))
+    return {"ok": True}
+
+
+# ───────────── My crawls: a private journal of places you have been ─────────────
+MAX_VISITS = 2000
+
+
+class VisitIn(BaseModel):
+    site: str
+    name: str = Field(max_length=160)
+    place: str = Field(default="", max_length=120)
+    url: str = Field(default="", max_length=300, pattern=r"^(https://[^\s]*)?$")
+    lat: float | None = Field(default=None, ge=-90, le=90)
+    lon: float | None = Field(default=None, ge=-180, le=180)
+    visited: str = Field(default="", pattern=r"^(\d{4}-\d{2}-\d{2})?$")
+    rating: int = Field(default=0, ge=0, le=5)
+    note: str = Field(default="", max_length=1000)
+
+
+@app.get("/api/visits")
+def get_visits(req: Request, resp: Response):
+    u = current_user(req, resp)
+    with db() as c:
+        rows = c.execute("SELECT key, data, added FROM visits WHERE user_id=?", (u["id"],)).fetchall()
+    out = [dict(json.loads(r["data"]), key=r["key"], added=r["added"]) for r in rows]
+    out.sort(key=lambda v: (v.get("visited") or "", v["added"]), reverse=True)
+    return {"visits": out}
+
+
+@app.put("/api/visits/{key}")
+def put_visit(key: str, body: VisitIn, req: Request, resp: Response):
+    """Add or update a visit. A call that leaves out the rating, note or date keeps what is already saved."""
+    import re
+    same_origin(req)
+    u = current_user(req, resp)
+    if not re.match(KEY_RE, key) or body.site not in SITES:
+        raise HTTPException(400, "Bad key or site")
+    new = body.model_dump()
+    with db() as c:
+        cur = c.execute("SELECT data FROM visits WHERE user_id=? AND key=?", (u["id"], key)).fetchone()
+        if cur:
+            old = json.loads(cur["data"])
+            for f in ("visited", "rating", "note", "lat", "lon"):
+                if f not in body.model_fields_set:
+                    new[f] = old.get(f, new[f])
+        elif not new["visited"]:
+            new["visited"] = time.strftime("%Y-%m-%d", time.gmtime())
+            n = c.execute("SELECT COUNT(*) n FROM visits WHERE user_id=?", (u["id"],)).fetchone()["n"]
+            if n >= MAX_VISITS:
+                raise HTTPException(413, "Visit limit reached")
+        elif c.execute("SELECT COUNT(*) n FROM visits WHERE user_id=?", (u["id"],)).fetchone()["n"] >= MAX_VISITS:
+            raise HTTPException(413, "Visit limit reached")
+        c.execute("INSERT INTO visits(user_id,key,data,added) VALUES(?,?,?,?) ON CONFLICT(user_id,key) DO UPDATE SET data=excluded.data",
+                  (u["id"], key, json.dumps(new), now()))
+    return {"ok": True}
+
+
+@app.delete("/api/visits/{key}")
+def del_visit(key: str, req: Request, resp: Response):
+    same_origin(req)
+    u = current_user(req, resp)
+    with db() as c:
+        c.execute("DELETE FROM visits WHERE user_id=? AND key=?", (u["id"], key))
     return {"ok": True}
 
 

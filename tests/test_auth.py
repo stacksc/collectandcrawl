@@ -302,3 +302,29 @@ def test_hits_ingest_and_admin(monkeypatch):
     with m.db() as c:
         assert tuple(c.execute("SELECT views, uniques FROM hits WHERE site='cardcrawl'").fetchone()) == (10, 6)
     assert client.get("/api/admin/hits").status_code in (401, 403)
+
+
+def test_visits(caplog):
+    main._hits.clear()  # the suite logs in many times from one address
+    v = {"site": "hauntings.cloud", "name": "Old Mill", "place": "Salem, MA", "url": "https://hauntings.cloud/place/abc", "lat": 42.5, "lon": -70.9}
+    with TestClient(main.app) as c:
+        login(c, caplog, "v@x.co")
+        assert c.put("/api/visits/hauntings.cloud:abc", json=v).status_code == 200
+        got = c.get("/api/visits").json()["visits"]
+        assert got[0]["name"] == "Old Mill" and len(got[0]["visited"]) == 10 and got[0]["rating"] == 0
+        # edit rating and note; a later bare "I went here" call keeps them
+        assert c.put("/api/visits/hauntings.cloud:abc", json={**v, "rating": 4, "note": "Cold spot upstairs", "visited": "2026-10-31"}).status_code == 200
+        assert c.put("/api/visits/hauntings.cloud:abc", json=v).status_code == 200
+        g = c.get("/api/visits").json()["visits"][0]
+        assert (g["rating"], g["note"], g["visited"]) == (4, "Cold spot upstairs", "2026-10-31")
+        assert c.put("/api/visits/k", json={**v, "rating": 9}).status_code == 422
+        assert c.put("/api/visits/k", json={**v, "visited": "yesterday"}).status_code == 422
+        assert c.put("/api/visits/k", json={**v, "site": "evil.com"}).status_code == 400
+        assert c.put("/api/visits/k", json={**v, "url": "javascript:x"}).status_code == 422
+        with TestClient(main.app) as c2:  # another person sees none of it and cannot delete it
+            login(c2, caplog, "w@x.co")
+            assert c2.get("/api/visits").json()["visits"] == []
+            assert c2.delete("/api/visits/hauntings.cloud:abc").status_code == 200
+        assert len(c.get("/api/visits").json()["visits"]) == 1
+        assert c.delete("/api/visits/hauntings.cloud:abc").status_code == 200
+        assert c.get("/api/visits").json()["visits"] == []
