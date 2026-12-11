@@ -228,7 +228,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
       <button type="button" class="ghost sm" id="many" title="Pick several photos and turn each into its own new item"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-5 4 4 3-3 4 4"/></svg>New from photos</button>
       <button type="button" class="ghost sm" id="fold" title="Import a whole folder of photos"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2H10l2 2.5h6.5a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>Import folder</button>
       <button type="button" class="ghost sm" id="bulk" title="Build categories as a diagram and drop photos into them"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><path d="M17 14v6M14 17h6"/></svg>Organize &amp; bulk add</button>
-    </div><input type="file" id="foldf" webkitdirectory multiple hidden /><input type="file" id="snapf" accept="image/*" capture="environment" hidden /><input type="file" id="manyf" accept="image/*" multiple hidden /></div>
+    </div><input type="file" id="foldf" webkitdirectory multiple hidden /><input type="file" id="snapf" accept="image/*,.heic,.heif" capture="environment" hidden /><input type="file" id="manyf" accept="image/*,.heic,.heif" multiple hidden /></div>
     <div class="grid fg">
       <div class="s2"><label for="hobby">Hobby</label><select id="hobby"></select></div>
       <div class="s4"><label for="name">Item</label><input id="name" required maxlength="120" placeholder="e.g. Kind of Blue, 1959 Lincoln cent" /></div>
@@ -241,7 +241,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
     </div>
     <div class="ph"><label>Photos</label>
       <div class="row" style="align-items:center"><button type="button" class="ghost sm" id="camb" title="Attach a camera photo to the item in this form"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13.5" r="3.5"/></svg>Add photo to this item</button><button type="button" class="ghost sm" id="pickb" title="Attach photos from your device to the item in this form"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-5 4 4 3-3 4 4"/></svg>Choose photos for this item</button><button type="button" class="ghost sm" id="ident" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></svg>Identify from photo</button><span id="pmsg" class="note" style="margin:0;flex:2 1 160px"></span></div>
-      <input type="file" id="cam" accept="image/*" capture="environment" hidden /><input type="file" id="pick" accept="image/*" multiple hidden />
+      <input type="file" id="cam" accept="image/*,.heic,.heif" capture="environment" hidden /><input type="file" id="pick" accept="image/*,.heic,.heif" multiple hidden />
       <div id="staged"></div></div>
     <div style="margin-top:10px"><label for="notes">Notes</label><textarea id="notes" maxlength="400" placeholder="where you bought it, what to look for…"></textarea></div>
     <div class="fa"><span id="flash" aria-live="polite"></span><button type="button" class="ghost" id="cancel" hidden>Cancel edit</button><button type="submit" id="save">Add to collection</button></div>
@@ -352,7 +352,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
   }
 
   /* shrink a photo to ~1000px JPEG on this device before saving */
-  function shrink(file) {
+  function shrinkNative(file) {
     return new Promise(function (res, rej) {
       var img = new Image(), u = URL.createObjectURL(file);
       img.onload = function () {
@@ -363,6 +363,25 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
       };
       img.onerror = function () { URL.revokeObjectURL(u); rej(new Error("unreadable image")); };
       img.src = u;
+    });
+  }
+
+  /* HEIC/HEIF (iPhone photos): Safari reads them natively; other browsers get a converter that is loaded only when needed */
+  var heicLoad = null;
+  function isHeic(f) { return /^image\/hei[cf]/i.test(f.type) || /\.hei[cf]$/i.test(f.name || ""); }
+  function loadHeic() {
+    if (window.heic2any) return Promise.resolve(window.heic2any);
+    return heicLoad || (heicLoad = new Promise(function (res, rej) {
+      var s = document.createElement("script"); s.src = "/vendor/heic2any.min.js";
+      s.onload = function () { window.heic2any ? res(window.heic2any) : rej(new Error("no converter")); };
+      s.onerror = function () { heicLoad = null; rej(new Error("could not load the HEIC converter")); }; document.head.appendChild(s);
+    }));
+  }
+  function shrink(file) {
+    return shrinkNative(file).catch(function (e) {
+      if (!isHeic(file)) throw e;
+      return loadHeic().then(function (conv) { return conv({ blob: file, toType: "image/jpeg", quality: 0.8 }); })
+        .then(function (out) { return shrinkNative(Array.isArray(out) ? out[0] : out); });
     });
   }
 
@@ -771,7 +790,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
     }).catch(function () { return ""; });
   }
   function planFolder(files) {
-    var imgs = Array.prototype.filter.call(files, function (f) { return /\.(jpe?g|png|webp|gif|bmp)$/i.test(f.name) || /^image\/(jpeg|png|webp|gif|bmp)$/.test(f.type); });
+    var imgs = Array.prototype.filter.call(files, function (f) { return /\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i.test(f.name) || /^image\/(jpeg|png|webp|gif|bmp|heic|heif)$/.test(f.type); });
     var skipped = files.length - imgs.length, groups = {}, order = [];
     imgs.sort(function (a, b) { return (a.webkitRelativePath || a.name).localeCompare(b.webkitRelativePath || b.name, undefined, { numeric: true }); });
     imgs.forEach(function (f) {

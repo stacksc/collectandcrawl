@@ -64,7 +64,7 @@ async def security_headers(request: Request, call_next):
     resp.headers.setdefault("Permissions-Policy", "camera=(self), geolocation=(), microphone=()")
     resp.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
     # pages use inline scripts/styles by design; everything else is locked to this origin
-    resp.headers.setdefault("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+    resp.headers.setdefault("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
     return resp
 
 
@@ -1417,7 +1417,7 @@ def health():
 
 
 # ───────────── static pages ─────────────
-PAGES = {"about": "about.html", "manifest.webmanifest": "manifest.webmanifest", "sw.js": "sw.js", "icon-192.png": "icon-192.png", "icon-512.png": "icon-512.png", "apple-touch-icon.png": "apple-touch-icon.png", "feedback": "feedback.html", "admin": "admin.html", "connect": "connect.html", "privacy": "privacy.html", "how-it-works": "privacy.html", "": "index.html", "index.html": "index.html", "collection.html": "collection.html", "favicon.svg": "favicon.svg", "og.png": "og.png", "suggest": "suggest.html", "trip": "trip.html", "organize": "organize.html", "record": "record.html", "leaflet/leaflet.js": "leaflet/leaflet.js", "leaflet/leaflet.css": "leaflet/leaflet.css"}
+PAGES = {"about": "about.html", "manifest.webmanifest": "manifest.webmanifest", "sw.js": "sw.js", "icon-192.png": "icon-192.png", "icon-512.png": "icon-512.png", "apple-touch-icon.png": "apple-touch-icon.png", "feedback": "feedback.html", "admin": "admin.html", "connect": "connect.html", "privacy": "privacy.html", "how-it-works": "privacy.html", "": "index.html", "index.html": "index.html", "collection.html": "collection.html", "favicon.svg": "favicon.svg", "og.png": "og.png", "suggest": "suggest.html", "trip": "trip.html", "organize": "organize.html", "record": "record.html", "leaflet/leaflet.js": "leaflet/leaflet.js", "leaflet/leaflet.css": "leaflet/leaflet.css", "vendor/heic2any.min.js": "vendor/heic2any.min.js"}
 
 
 # ───────────── monthly freshness report ─────────────

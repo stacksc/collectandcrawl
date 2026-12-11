@@ -346,5 +346,5 @@ def test_every_served_page_is_copied_into_the_image():
     """The Dockerfile copies pages by name, so a page added to PAGES but not to the Dockerfile works locally and 500s when deployed."""
     from pathlib import Path
     docker = (Path(__file__).resolve().parent.parent / "Dockerfile").read_text()
-    missing = sorted({f for f in main.PAGES.values() if f.endswith(".html") and f not in docker})
+    missing = sorted({f for f in main.PAGES.values() if f.split("/")[0].split(".")[0] not in docker})
     assert not missing, f"add to the Dockerfile COPY line: {missing}"

@@ -106,12 +106,31 @@
     if (urlCache[id]) return Promise.resolve(urlCache[id]);
     return getPhoto(id).then(function (b) { if (b) return (urlCache[id] = URL.createObjectURL(b)); return fetch("/api/photos/" + encodeURIComponent(id), { credentials: "same-origin" }).then(function (r) { return r.ok ? r.blob() : null; }).then(function (rb) { if (!rb) return null; putPhoto(id, rb).catch(function () {}); return (urlCache[id] = URL.createObjectURL(rb)); }); }).catch(function () { return null; });
   }
-  function shrink(file) {
+  function shrinkNative(file) {
     return new Promise(function (res, rej) {
       var img = new Image(), u = URL.createObjectURL(file);
       img.onload = function () { var max = 1000, w = img.naturalWidth, h = img.naturalHeight, k = Math.min(1, max / Math.max(w, h)); var c = document.createElement("canvas"); c.width = Math.round(w * k); c.height = Math.round(h * k);
         c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(u); c.toBlob(function (b) { b ? res(b) : rej(new Error("encode failed")); }, "image/jpeg", 0.8); };
       img.onerror = function () { URL.revokeObjectURL(u); rej(new Error("unreadable image")); }; img.src = u;
+    });
+  }
+
+  /* HEIC/HEIF (iPhone photos): Safari reads them natively; other browsers get a converter that is loaded only when needed */
+  var heicLoad = null;
+  function isHeic(f) { return /^image\/hei[cf]/i.test(f.type) || /\.hei[cf]$/i.test(f.name || ""); }
+  function loadHeic() {
+    if (window.heic2any) return Promise.resolve(window.heic2any);
+    return heicLoad || (heicLoad = new Promise(function (res, rej) {
+      var s = document.createElement("script"); s.src = "/vendor/heic2any.min.js";
+      s.onload = function () { window.heic2any ? res(window.heic2any) : rej(new Error("no converter")); };
+      s.onerror = function () { heicLoad = null; rej(new Error("could not load the HEIC converter")); }; document.head.appendChild(s);
+    }));
+  }
+  function shrink(file) {
+    return shrinkNative(file).catch(function (e) {
+      if (!isHeic(file)) throw e;
+      return loadHeic().then(function (conv) { return conv({ blob: file, toType: "image/jpeg", quality: 0.8 }); })
+        .then(function (out) { return shrinkNative(Array.isArray(out) ? out[0] : out); });
     });
   }
 
@@ -205,7 +224,7 @@
   var busy = false;
   function addPhotos(n, files, opts) {
     opts = opts || {}; if (busy) return;
-    var list = Array.prototype.filter.call(files, function (f) { return /^image\//.test(f.type) || /\.(jpe?g|png|webp|gif|bmp)$/i.test(f.name); });
+    var list = Array.prototype.filter.call(files, function (f) { return /^image\//.test(f.type) || /\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i.test(f.name); });
     if (!list.length) return say("Those weren't photos.", true);
     if (items.length + list.length > 3000) return notify("That would go over 3,000 items.");
     var nm = (opts.name != null ? opts.name : (n.path.length > 1 ? n.name : "")).trim(), made = 0, bad = 0, p = Promise.resolve(); busy = true;
@@ -276,7 +295,7 @@
     p.appendChild(row);
     p.appendChild(el("label", null, "Name for new cards")); var nm = el("input"); nm.type = "text"; nm.maxLength = 120; nm.value = n.path.length > 1 ? n.name : ""; nm.placeholder = "e.g. Pete Maravich"; p.appendChild(nm);
     p.appendChild(el("label", null, "Details for new cards (optional)")); var dt = el("input"); dt.type = "text"; dt.maxLength = 120; dt.placeholder = "year, set, number…"; p.appendChild(dt);
-    var drop = el("div", "drop"), pick = el("input"); pick.type = "file"; pick.accept = "image/*"; pick.multiple = true; pick.hidden = true; drop.tabIndex = 0; drop.setAttribute("role", "button");
+    var drop = el("div", "drop"), pick = el("input"); pick.type = "file"; pick.accept = "image/*,.heic,.heif"; pick.multiple = true; pick.hidden = true; drop.tabIndex = 0; drop.setAttribute("role", "button");
     drop.appendChild(el("b", null, "Drop photos here")); drop.appendChild(el("span", null, "or click to choose. Each photo becomes a card in “" + n.name + "”.")); drop.appendChild(pick); p.appendChild(drop);
     function go(files) { addPhotos(n, files, { name: nm.value, detail: dt.value }); }
     drop.onclick = function () { pick.click(); }; drop.onkeydown = function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick.click(); } };
