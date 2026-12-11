@@ -561,7 +561,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
         i.photos.forEach(function (p) { delPhoto(p).catch(function () {}); delete urlCache[p]; });
         items = items.filter(function (x) { return x.id !== i.id; }); save(); render(); }); };
       if (i.status === "want") { var fb = el("button", null, "Found it"); fb.style.cssText = "padding:6px 10px;margin-right:6px"; fb.onclick = function () { foundIt(i); }; act.appendChild(fb); }
-      var ca = el("button", "cmp", "Prices \u25be"); ca.type = "button"; ca.style.cssText = "margin:0 8px 0 0;font-size:14px"; ca.title = "Look up what this sold for"; ca.onclick = function (e) { e.stopPropagation(); priceMenu(ca, { name: i.name, detail: i.detail, cond: i.cond, notes: i.notes, apply: function (v, note) { i.value = v; i.notes = ((i.notes ? i.notes + "; " : "") + note).slice(0, 400); save(); render(); flash("Value updated to " + money(v) + "."); } }); };
+      var ca = el("button", "cmp", "Prices \u25be"); ca.type = "button"; ca.style.cssText = "margin:0 8px 0 0;font-size:14px"; ca.title = "Look up what this sold for"; ca.onclick = function (e) { e.stopPropagation(); priceMenu(ca, { name: i.name, detail: i.detail, cond: i.cond, notes: i.notes, cat: i.cat, apply: function (v, note) { i.value = v; i.notes = ((i.notes ? i.notes + "; " : "") + note).slice(0, 400); save(); render(); flash("Value updated to " + money(v) + "."); } }); };
       act.appendChild(ca); act.appendChild(eb); act.appendChild(dl); tr.appendChild(act);
       body.appendChild(tr);
     });
@@ -571,12 +571,16 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
   /* ---------- price lookup: a menu of places to see what this sold for, built from the item's own details ---------- */
   function priceQuery(name, detail, cond) { return [name, detail, cond].map(function (x) { return (x || "").trim(); }).filter(Boolean).join(" ").replace(/\s+/g, " ").slice(0, 150); }
   function certOf(notes) { var m = /PSA(?:\/DNA)?\s+cert(?:\s+ends)?\s+(\d{6,10})/i.exec(notes || ""); return m ? m[1] : ""; }
+  /* a card counts as signed when its category, name, details or notes say so (autograph, signed, auto, COA, JSA, hologram, PSA/DNA, Beckett) */
+  function isSigned(it) { return /autograph/i.test((it.cat || []).join(" ")) || /\b(signed|sign|auto|autograph|autographs|autographed|coa|jsa|hologram|psa\/dna|bas|inscribed)\b/i.test([it.name, it.detail, it.cond, it.notes].join(" ")); }
   function priceLinks(it) {
     var q = priceQuery(it.name, it.detail, it.cond); if (!q) return [];
-    var e = encodeURIComponent(q), out = [
-      ["eBay: sold listings", "Real recent sales, newest first", "https://www.ebay.com/sch/i.html?_nkw=" + e + "&LH_Sold=1&LH_Complete=1&_sop=13"],
-      ["PriceCharting", "Price guide by grade", "https://www.pricecharting.com/search-products?type=prices&q=" + e],
-      ["Google", "Search for sold prices and price guides", "https://www.google.com/search?q=" + encodeURIComponent(q + " sold price")]
+    var sg = isSigned(it), qs = sg && !/\b(sign(ed)?|auto(graph(ed)?)?)\b/i.test(q) ? q + " signed" : q;
+    var e = encodeURIComponent(q), es = encodeURIComponent(qs), out = [
+      sg ? ["eBay: sold, signed copies", "Real sales of signed versions, newest first", "https://www.ebay.com/sch/i.html?_nkw=" + es + "&LH_Sold=1&LH_Complete=1&_sop=13"]
+         : ["eBay: sold listings", "Real recent sales, newest first", "https://www.ebay.com/sch/i.html?_nkw=" + e + "&LH_Sold=1&LH_Complete=1&_sop=13"],
+      ["PriceCharting" + (sg ? " (plain card)" : ""), sg ? "Unsigned guide price: a floor, not your card's worth" : "Price guide by grade", "https://www.pricecharting.com/search-products?type=prices&q=" + e],
+      ["Google", sg ? "Search for sold signed prices" : "Search for sold prices and price guides", "https://www.google.com/search?q=" + encodeURIComponent(qs + " sold price")]
     ], c = certOf(it.notes);
     if (c) out.push(["PSA certificate " + c, "Confirms the card and grade on PSA's site", "https://www.psacard.com/cert/" + c]);
     return out;
@@ -604,12 +608,14 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
       var box = el("div", "pmres");
       if (!r.found) { box.appendChild(el("p", "note", r.message || "No price found.")); pm.insertBefore(box, pm.children[1]); return; }
       box.appendChild(el("div", "hd", "Best match: " + r.match + (r.set ? " (" + r.set + ")" : "")));
-      box.appendChild(el("p", "note", "Check that this is your card. " + r.note));
+      var sgn = isSigned(it);
+      box.appendChild(el("p", "note", sgn ? "Your card looks signed, but these are prices for the PLAIN card. Treat them as a floor, not its worth. Check signed sales (eBay link below) before setting a value." : "Check that this is your card. " + r.note));
       r.prices.forEach(function (x) {
         var b = el("button", "pmp"); b.type = "button"; b.appendChild(el("span", null, x.label)); b.appendChild(el("b", null, "$" + x.value.toFixed(2)));
-        b.onclick = function (e) { e.stopPropagation(); it.apply(x.value, "Value $" + x.value.toFixed(2) + " (" + x.label + ", unsigned card) from " + r.source + " on " + r.date); closePm(); };
+        b.onclick = function (e) { e.stopPropagation(); it.apply(x.value, (sgn ? "Floor $" : "Value $") + x.value.toFixed(2) + " (" + x.label + ", plain unsigned card" + (sgn ? "; yours is signed, so it should sell higher" : "") + ") from " + r.source + " on " + r.date); closePm(); };
         box.appendChild(b);
       });
+      if (sgn) { var sl = priceLinks(it)[0]; if (sl) { var la = el("a"); la.href = sl[2]; la.target = "_blank"; la.rel = "noopener noreferrer"; la.setAttribute("role", "menuitem"); la.style.cssText = "margin-top:6px;background:#241d0d;border:1px solid #fbbf2455"; la.textContent = "See signed sales on eBay \u2197"; box.appendChild(la); } }
       pm.insertBefore(box, pm.children[1]);
     }).catch(function (e) { go.disabled = false; go.textContent = "Look up price here \u2192 fill in the value"; if (pm) { var m = el("p", "note", (e && e.message) || "Couldn't look that up."); pm.insertBefore(m, pm.children[2]); } });
   }
