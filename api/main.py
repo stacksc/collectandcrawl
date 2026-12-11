@@ -15,6 +15,7 @@ import threading
 import sqlite3
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections import defaultdict, deque
 from contextlib import contextmanager
@@ -35,6 +36,15 @@ ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
 AI_MODEL = os.getenv("AI_MODEL", "claude-haiku-5-5")
 AI_PER_USER_DAY = int(os.getenv("AI_PER_USER_DAY", "20"))
 AI_TOTAL_DAY = int(os.getenv("AI_TOTAL_DAY", "300"))
+PRICE_API_TOKEN = os.getenv("PRICE_API_TOKEN", "")
+PRICE_API_BASE = os.getenv("PRICE_API_BASE", "https://www.sportscardspro.com/api").rstrip("/")
+PRICE_SOURCE = os.getenv("PRICE_SOURCE", "SportsCardsPro")
+PRICE_PER_USER_DAY = int(os.getenv("PRICE_PER_USER_DAY", "50"))
+PRICE_TOTAL_DAY = int(os.getenv("PRICE_TOTAL_DAY", "500"))
+# Price fields of a PriceCharting-style product, in US cents. NOT yet checked against a real response:
+# confirm these labels with a real lookup before relying on them.
+PRICE_FIELDS = [("loose-price", "Ungraded"), ("cib-price", "Grade 7"), ("new-price", "Grade 8"), ("graded-price", "Grade 9"),
+                ("box-only-price", "Grade 9.5"), ("manual-only-price", "PSA 10"), ("bgs-10-price", "BGS 10"), ("condition-17-price", "CGC 10"), ("condition-18-price", "SGC 10")]
 ADMIN_EMAILS = {e.strip().lower() for e in os.getenv("ADMIN_EMAILS", "").split(",") if e.strip()}
 MAIL_FROM = os.getenv("MAIL_FROM", "Collect & Crawl <login@collectandcrawl.cloud>")
 COOKIE = "cc_session"
@@ -97,6 +107,7 @@ CREATE TABLE IF NOT EXISTS api_tokens (token_hash TEXT PRIMARY KEY, user_id INTE
 CREATE TABLE IF NOT EXISTS passkeys (id TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, public_key BLOB NOT NULL, sign_count INTEGER NOT NULL DEFAULT 0, name TEXT NOT NULL, created INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS challenges (cid TEXT PRIMARY KEY, challenge BLOB NOT NULL, user_id INTEGER, expires INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS photos (user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, id TEXT NOT NULL, size INTEGER NOT NULL, created INTEGER NOT NULL, PRIMARY KEY (user_id, id));
+CREATE TABLE IF NOT EXISTS price_usage (user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, day TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (user_id, day));
 CREATE TABLE IF NOT EXISTS ai_usage (user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, day TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (user_id, day));
 CREATE TABLE IF NOT EXISTS profiles (user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, name TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS meetups (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, site TEXT NOT NULL, show_id TEXT NOT NULL,
@@ -284,7 +295,7 @@ async def verify(req: Request):
 @app.get("/api/me")
 def me(req: Request, resp: Response):
     u = current_user(req, resp)
-    return {"email": u["email"], "ai": bool(ANTHROPIC_API_KEY), "admin": u["email"].lower() in ADMIN_EMAILS}
+    return {"email": u["email"], "ai": bool(ANTHROPIC_API_KEY), "price": bool(PRICE_API_TOKEN), "admin": u["email"].lower() in ADMIN_EMAILS}
 
 
 @app.post("/api/auth/logout-all")
@@ -700,6 +711,50 @@ AI_SYSTEM = ("You help a hobbyist catalogue collectibles from one photo. Reply w
              '"name" (short title, e.g. "1986 Fleer Michael Jordan #57 rookie card"), "detail" (set, maker, artist, year, mint mark, or similar), '
              '"hobby" (one of: cards, records, coins, knives, comics, minerals, hauntings, other), "cond" (a grade or condition only if clearly visible, e.g. a slab label; otherwise ""), '
              '"notes" (one short sentence of what to double-check), "confidence" ("high", "medium" or "low"). Never guess a price. If you cannot tell, use low confidence and say what is visible.')
+
+
+class PriceIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    detail: str = Field(default="", max_length=120)
+    cond: str = Field(default="", max_length=40)
+
+
+@app.post("/api/price")
+def price_lookup(body: PriceIn, req: Request, resp: Response):
+    """Look up what a card sells for. Only the card's own words go to the price service, never anything about the user."""
+    same_origin(req)
+    u = current_user(req, resp)
+    if not PRICE_API_TOKEN:
+        raise HTTPException(503, "Price lookup isn't switched on yet.")
+    q = " ".join(x.strip() for x in (body.name, body.detail) if x.strip())
+    day = time.strftime("%Y-%m-%d", time.gmtime())
+    with db() as c:
+        used = (c.execute("SELECT n FROM price_usage WHERE user_id=? AND day=?", (u["id"], day)).fetchone() or {"n": 0})["n"]
+        total = c.execute("SELECT COALESCE(SUM(n),0) t FROM price_usage WHERE day=?", (day,)).fetchone()["t"]
+        if used >= PRICE_PER_USER_DAY:
+            raise HTTPException(429, f"Daily limit reached ({PRICE_PER_USER_DAY} lookups). Try again tomorrow.")
+        if total >= PRICE_TOTAL_DAY:
+            raise HTTPException(429, "Price lookup is busy today. Try again tomorrow.")
+        c.execute("INSERT INTO price_usage(user_id,day,n) VALUES(?,?,1) ON CONFLICT(user_id,day) DO UPDATE SET n=n+1", (u["id"], day))
+    url = f"{PRICE_API_BASE}/product?" + urllib.parse.urlencode({"t": PRICE_API_TOKEN, "q": q})
+    try:
+        out = json.loads(urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "collectandcrawl/1.0"}), timeout=15).read())
+    except urllib.error.HTTPError as e:
+        log.error("price lookup failed: HTTP %s", e.code)
+        raise HTTPException(502, "The price service didn't answer. Try again in a moment.")
+    except Exception as e:
+        log.error("price lookup failed: %s", type(e).__name__)
+        raise HTTPException(502, "The price service didn't answer. Try again in a moment.")
+    if not isinstance(out, dict) or out.get("status") == "error":
+        return {"found": False, "message": "No matching card. Try fewer words, such as the player, year and set.", "source": PRICE_SOURCE, "date": day, "remaining": max(0, PRICE_PER_USER_DAY - used - 1)}
+    prices = []
+    for key, label in PRICE_FIELDS:
+        v = out.get(key)
+        if isinstance(v, (int, float)) and not isinstance(v, bool) and 0 < v < 1e10:
+            prices.append({"label": label, "value": round(v / 100, 2)})
+    return {"found": bool(prices), "match": str(out.get("product-name", ""))[:160], "set": str(out.get("console-name", ""))[:80], "prices": prices,
+            "message": "" if prices else "That card was found but has no prices listed.", "source": PRICE_SOURCE, "date": day,
+            "note": "Prices are for the plain card by grade. Signed cards often sell for more.", "remaining": max(0, PRICE_PER_USER_DAY - used - 1)}
 
 
 @app.post("/api/identify")

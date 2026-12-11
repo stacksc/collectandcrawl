@@ -1,4 +1,4 @@
-import os, re, tempfile
+import json, os, re, tempfile
 os.environ["HUB_DB"] = os.path.join(tempfile.mkdtemp(), "t.db")
 os.environ["SITE_URL"] = "http://testserver"
 import logging
@@ -348,3 +348,34 @@ def test_every_served_page_is_copied_into_the_image():
     docker = (Path(__file__).resolve().parent.parent / "Dockerfile").read_text()
     missing = sorted({f for f in main.PAGES.values() if f.split("/")[0].split(".")[0] not in docker})
     assert not missing, f"add to the Dockerfile COPY line: {missing}"
+
+
+def test_price_lookup(caplog, monkeypatch):
+    body = {"name": "Allen Iverson", "detail": "1996-97 Topps #171 RC", "cond": "BGS"}
+    with TestClient(main.app) as c:
+        assert c.post("/api/price", json=body).status_code == 401
+        login(c, caplog, "pr@x.co")
+        assert c.get("/api/me").json()["price"] is False
+        assert c.post("/api/price", json=body).status_code == 503          # no token configured
+        monkeypatch.setattr(main, "PRICE_API_TOKEN", "t" * 40)
+        assert c.get("/api/me").json()["price"] is True
+        seen = {}
+        class R:
+            def __init__(s, d): s.d = d
+            def read(s): return json.dumps(s.d).encode()
+        def fake(req, timeout=0):
+            seen["url"] = req.full_url
+            return R({"status": "success", "product-name": "Allen Iverson #171", "console-name": "Basketball Cards 1996 Topps", "loose-price": 1250, "graded-price": 4500, "manual-only-price": 0, "bgs-10-price": 99999})
+        monkeypatch.setattr(main.urllib.request, "urlopen", fake)
+        r = c.post("/api/price", json=body).json()
+        assert r["found"] and [(p["label"], p["value"]) for p in r["prices"]] == [("Ungraded", 12.5), ("Grade 9", 45.0), ("BGS 10", 999.99)]
+        assert "pr@x.co" not in seen["url"] and "Allen+Iverson+1996-97+Topps+%23171+RC" in seen["url"]   # only the card's words are sent
+        monkeypatch.setattr(main.urllib.request, "urlopen", lambda *a, **k: R({"status": "error", "error-message": "none"}))
+        assert c.post("/api/price", json=body).json()["found"] is False
+        def boom(*a, **k): raise OSError("net")
+        monkeypatch.setattr(main.urllib.request, "urlopen", boom)
+        assert c.post("/api/price", json=body).status_code == 502
+        assert c.post("/api/price", json={"name": ""}).status_code == 422
+        assert c.post("/api/price", json=body, headers={"origin": "https://evil.com"}).status_code == 403
+        monkeypatch.setattr(main, "PRICE_PER_USER_DAY", 1)
+        assert c.post("/api/price", json=body).status_code == 429

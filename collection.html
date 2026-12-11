@@ -75,7 +75,7 @@
   .bt .q, .bt .wb { position:absolute; font-size:12.5px; font-weight:700; border-radius:6px; padding:0 5px; background:#000c; color:#fff; } .bt .q { right:4px; bottom:4px; } .bt .wb { left:4px; top:4px; color:#c4b5fd; }
   .bev-on { background:#fbbf24 !important; color:#1a1005 !important; border-color:#fbbf24 !important; }
   button.cmp { display:inline-block; margin-top:6px; padding:0; background:none; border:0; border-radius:0; font-size:14px; font-weight:600; color:#fbbf24; cursor:pointer; } button.cmp:hover { text-decoration:underline; }
-  #pm { position:fixed; z-index:90; min-width:230px; max-width:min(92vw,320px); padding:6px; background:#141a26; border:1px solid var(--line); border-radius:12px; box-shadow:0 14px 34px #0009; } #pm a { display:block; padding:9px 12px; border-radius:8px; color:#f4f4f5; text-decoration:none; font-size:15px; } #pm a:hover, #pm a:focus-visible { background:#262d3d; } #pm small { display:block; color:#a1a1aa; font-size:13px; margin-top:1px; } #pm .hd { padding:6px 12px 4px; color:#a1a1aa; font-size:13px; }
+  #pm { position:fixed; z-index:90; min-width:230px; max-width:min(92vw,320px); padding:6px; background:#141a26; border:1px solid var(--line); border-radius:12px; box-shadow:0 14px 34px #0009; } #pm a { display:block; padding:9px 12px; border-radius:8px; color:#f4f4f5; text-decoration:none; font-size:15px; } #pm a:hover, #pm a:focus-visible { background:#262d3d; } #pm small { display:block; color:#a1a1aa; font-size:13px; margin-top:1px; } #pm .pmgo { display:block; width:100%; text-align:left; background:#fbbf24; color:#1a1005; border-radius:8px; padding:9px 12px; margin:4px 0 6px; font-weight:700; font-size:15px; } #pm .pmp { display:flex; justify-content:space-between; width:100%; background:#0b0f17; color:#f4f4f5; border:1px solid var(--line); border-radius:8px; margin:4px 0; padding:8px 12px; font-weight:500; font-size:15px; } #pm .pmp:hover { border-color:#fbbf24; } #pm .pmp b { color:#fbbf24; } #pm .note { margin:6px 12px; font-size:13.5px; } #pm .hd { padding:6px 12px 4px; color:#a1a1aa; font-size:13px; }
   .thumb { position:relative; width:52px; height:52px; padding:0; border:1px solid var(--line); border-radius:8px; overflow:hidden; background:#0b0f17; cursor:pointer; }
   .thumb img { width:100%; height:100%; object-fit:cover; display:block; }
   .thumb .cnt { position:absolute; right:2px; bottom:2px; font-size:13px; font-weight:700; background:#000b; color:#fff; border-radius:6px; padding:0 4px; }
@@ -561,7 +561,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
         i.photos.forEach(function (p) { delPhoto(p).catch(function () {}); delete urlCache[p]; });
         items = items.filter(function (x) { return x.id !== i.id; }); save(); render(); }); };
       if (i.status === "want") { var fb = el("button", null, "Found it"); fb.style.cssText = "padding:6px 10px;margin-right:6px"; fb.onclick = function () { foundIt(i); }; act.appendChild(fb); }
-      var ca = el("button", "cmp", "Prices \u25be"); ca.type = "button"; ca.style.cssText = "margin:0 8px 0 0;font-size:14px"; ca.title = "Look up what this sold for"; ca.onclick = function (e) { e.stopPropagation(); priceMenu(ca, i); };
+      var ca = el("button", "cmp", "Prices \u25be"); ca.type = "button"; ca.style.cssText = "margin:0 8px 0 0;font-size:14px"; ca.title = "Look up what this sold for"; ca.onclick = function (e) { e.stopPropagation(); priceMenu(ca, { name: i.name, detail: i.detail, cond: i.cond, notes: i.notes, apply: function (v, note) { i.value = v; i.notes = ((i.notes ? i.notes + "; " : "") + note).slice(0, 400); save(); render(); flash("Value updated to " + money(v) + "."); } }); };
       act.appendChild(ca); act.appendChild(eb); act.appendChild(dl); tr.appendChild(act);
       body.appendChild(tr);
     });
@@ -588,14 +588,34 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
     if (!links.length) { flash("Type the item's name first, then check prices."); return; }
     pm = el("div"); pm.id = "pm"; pm.setAttribute("role", "menu"); pm.appendChild(el("div", "hd", "Look up: " + it.name));
     links.forEach(function (l) { var a = el("a"); a.href = l[2]; a.target = "_blank"; a.rel = "noopener noreferrer"; a.setAttribute("role", "menuitem"); a.appendChild(document.createTextNode(l[0] + " \u2197")); a.appendChild(el("small", null, l[1])); a.onclick = function () { setTimeout(closePm, 0); }; pm.appendChild(a); });
+    if (priceOn && meta && meta.email && it.apply) {
+      var go = el("button", "pmgo", "Look up price here \u2192 fill in the value"); go.type = "button"; pm.insertBefore(go, pm.children[1]);
+      go.onclick = function (e) { e.stopPropagation(); autoPrice(it, go); };
+    }
     document.body.appendChild(pm);
     var r = anchor.getBoundingClientRect(), w = pm.offsetWidth || 260, left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)), below = r.bottom + 6, h = pm.offsetHeight || 200;
     pm.style.left = left + "px"; pm.style.top = (below + h > window.innerHeight ? Math.max(8, r.top - h - 6) : below) + "px";
     var first = pm.querySelector("a"); if (first) first.focus();
   }
+  function autoPrice(it, go) {
+    go.disabled = true; go.textContent = "Looking up\u2026";
+    api("/api/price", "POST", { name: it.name, detail: it.detail || "", cond: it.cond || "" }).then(function (r) {
+      if (!pm) return; go.remove();
+      var box = el("div", "pmres");
+      if (!r.found) { box.appendChild(el("p", "note", r.message || "No price found.")); pm.insertBefore(box, pm.children[1]); return; }
+      box.appendChild(el("div", "hd", "Best match: " + r.match + (r.set ? " (" + r.set + ")" : "")));
+      box.appendChild(el("p", "note", "Check that this is your card. " + r.note));
+      r.prices.forEach(function (x) {
+        var b = el("button", "pmp"); b.type = "button"; b.appendChild(el("span", null, x.label)); b.appendChild(el("b", null, "$" + x.value.toFixed(2)));
+        b.onclick = function (e) { e.stopPropagation(); it.apply(x.value, "Value $" + x.value.toFixed(2) + " (" + x.label + ", unsigned card) from " + r.source + " on " + r.date); closePm(); };
+        box.appendChild(b);
+      });
+      pm.insertBefore(box, pm.children[1]);
+    }).catch(function (e) { go.disabled = false; go.textContent = "Look up price here \u2192 fill in the value"; if (pm) { var m = el("p", "note", (e && e.message) || "Couldn't look that up."); pm.insertBefore(m, pm.children[2]); } });
+  }
   document.addEventListener("click", function (e) { if (pm && !pm.contains(e.target)) closePm(); });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") closePm(); });
-  $("comps").onclick = function (e) { e.stopPropagation(); priceMenu(this, { name: $("name").value, detail: $("detail").value, cond: $("cond").value, notes: $("notes").value }); };
+  $("comps").onclick = function (e) { e.stopPropagation(); priceMenu(this, { name: $("name").value, detail: $("detail").value, cond: $("cond").value, notes: $("notes").value, apply: function (v, note) { $("value").value = v; var n = $("notes"); n.value = ((n.value ? n.value + "; " : "") + note).slice(0, 400); flash("Value filled in. Press save to keep it."); } }); };
 
   /* ---------- bird's-eye view: the same inventory, grouped by category as photo containers ---------- */
   var bevOn = false, bevShut = {};
@@ -800,7 +820,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
 
 
   /* ---------- optional: identify an item from its photo (signed in; the photo goes to an AI service, nothing is stored there) ---------- */
-  var aiOn = false;
+  var aiOn = false, priceOn = false;
   function showIdent() { $("ident").hidden = !(aiOn && meta && meta.email && staged.length); }
   $("ident").onclick = function () {
     var p = staged[0]; if (!p) return; var b = $("ident"); b.disabled = true; flash("Looking at the photo…");
@@ -1632,7 +1652,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
   }
   var _draw = drawAcct; drawAcct = function () { _draw(); drawSettings(); };
   drawAcct();
-  api("/api/me", "GET").then(function (m) { api("/api/prefs", "GET").then(function (p) { if (p.mode && p.mode !== mode) setMode(p.mode, false, true); }).catch(function () {}); meta.email = m.email; aiOn = !!m.ai; isAdmin = !!m.admin; saveMeta(); drawAcct(); showIdent(); renderDrafts(); doSync(); if (tab === "crawls") renderCrawls(); }).catch(function (e) { if (e.status === 401 && meta.email) { meta.email = null; saveMeta(); drawAcct(); } });
+  api("/api/me", "GET").then(function (m) { api("/api/prefs", "GET").then(function (p) { if (p.mode && p.mode !== mode) setMode(p.mode, false, true); }).catch(function () {}); meta.email = m.email; aiOn = !!m.ai; priceOn = !!m.price; isAdmin = !!m.admin; saveMeta(); drawAcct(); showIdent(); renderDrafts(); doSync(); if (tab === "crawls") renderCrawls(); }).catch(function (e) { if (e.status === 401 && meta.email) { meta.email = null; saveMeta(); drawAcct(); } });
   ['hobby', 'status', 'fh', 'fs'].forEach(function (id) { skin($(id)); });
   renderModebar(); renderTabs();
   render();
