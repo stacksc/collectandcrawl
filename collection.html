@@ -62,6 +62,18 @@
   .empty { text-align:center; color:var(--muted); padding:30px 10px; }
   .note { color:var(--muted); font-size:14px; line-height:1.5; margin-top:18px; }
   .wide { overflow-x:auto; }
+  .bev { margin:6px 0 4px; } .bsum { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin:0 0 14px; } .bsum span.c { background:#111827; border:1px solid var(--line); border-radius:999px; padding:6px 13px; font-size:14px; color:#d4d4dc; } .bsum span.c b { color:#fbbf24; }
+  .bn { background:#111827; border:1px solid #3a3f4e; border-left:4px solid #fbbf24; border-radius:14px; margin:0 0 14px; overflow:hidden; } .bn .bn { margin:12px 0 0; background:#0f1520; border-left-color:#8b5cf6; } .bn .bn .bn { border-left-color:#34d399; background:#0c121b; } .bn .bn .bn .bn { border-left-color:#60a5fa; }
+  .bnh { display:flex; align-items:center; gap:10px; width:100%; text-align:left; background:transparent; color:#f4f4f5; border:0; border-radius:0; padding:12px 14px; font-weight:700; font-size:16px; cursor:pointer; } .bnh:hover { background:#ffffff0a; }
+  .bnh .ch { width:10px; height:10px; border-right:2px solid #a1a1aa; border-bottom:2px solid #a1a1aa; transform:rotate(45deg) translateY(-3px); flex:none; transition:transform .15s; } .bn.shut > .bnh .ch { transform:rotate(-45deg); }
+  .bnh .nm { flex:1; min-width:0; } .bnh .pl { font-weight:600; font-size:13.5px; color:#d4d4dc; background:#0b0f17; border:1px solid var(--line); border-radius:999px; padding:3px 11px; } .bnh .vl { font-size:13.5px; color:#fbbf24; font-weight:600; }
+  .bnb { padding:2px 14px 14px; } .bn.shut > .bnb { display:none; }
+  .btiles { display:grid; grid-template-columns:repeat(auto-fill,minmax(86px,1fr)); gap:10px; margin-top:8px; }
+  .bt { position:relative; display:block; width:100%; padding:0; background:transparent; color:#e4e4e7; border:0; border-radius:10px; text-align:left; cursor:pointer; font-weight:500; } .bt .ph { position:relative; aspect-ratio:3/4; border-radius:9px; overflow:hidden; background:#0b0f17; border:1px solid #3a3f4e; display:grid; place-items:center; color:#6b7080; font-size:13px; transition:transform .12s, border-color .12s; }
+  .bt:hover .ph, .bt:focus-visible .ph { transform:translateY(-3px) scale(1.04); border-color:#fbbf24; } .bt .ph img { width:100%; height:100%; object-fit:cover; display:block; } .bt.w .ph { border-style:dashed; border-color:#a78bfa; }
+  .bt .nn { display:block; font-size:13px; line-height:1.25; margin-top:4px; color:#d4d4dc; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; word-break:break-word; }
+  .bt .q, .bt .wb { position:absolute; font-size:12.5px; font-weight:700; border-radius:6px; padding:0 5px; background:#000c; color:#fff; } .bt .q { right:4px; bottom:4px; } .bt .wb { left:4px; top:4px; color:#c4b5fd; }
+  .bev-on { background:#fbbf24 !important; color:#1a1005 !important; border-color:#fbbf24 !important; }
   .thumb { position:relative; width:52px; height:52px; padding:0; border:1px solid var(--line); border-radius:8px; overflow:hidden; background:#0b0f17; cursor:pointer; }
   .thumb img { width:100%; height:100%; object-fit:cover; display:block; }
   .thumb .cnt { position:absolute; right:2px; bottom:2px; font-size:13px; font-weight:700; background:#000b; color:#fff; border-radius:6px; padding:0 4px; }
@@ -251,12 +263,14 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
     <input type="search" id="q" placeholder="Search your collection" aria-label="Search" />
     <select id="fh" aria-label="Filter by hobby"></select>
     <select id="fs" aria-label="Filter by status"><option value="">Owned &amp; wanted</option><option value="own">Owned</option><option value="want">Wanted</option></select>
+    <button type="button" id="bev" class="ghost sm" aria-pressed="false" title="Show your inventory as a bird's-eye view grouped by category"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg>Bird's-eye view</button>
     <button id="zip" class="sm"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10m0 0l-4-4m4 4l4-4M5 19h14"/></svg>Back up (with photos)</button>
     <div class="mn" id="moremn"><button type="button" class="ghost sm" id="morebtn" aria-haspopup="true" aria-label="Export and import"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg></button>
       <ul><li><button type="button" id="exp">Export JSON</button></li><li><button type="button" id="csv">Export CSV</button></li><li><button type="button" id="imp">Import a file…</button></li></ul></div>
     <input type="file" id="file" accept="application/json,.json,.zip,.csv,.tsv,.txt,text/csv" hidden />
   </div>
 
+  <div class="bev" id="bevv" hidden></div>
   <div class="wide"><table>
     <thead><tr><th style="width:34px"><input type="checkbox" id="selall" aria-label="Tick all items shown"></th><th><span class="sr">Photo</span></th><th>Item</th><th class="hide">Hobby</th><th class="hide">Condition</th><th class="num">Qty</th><th class="num hide">Paid</th><th class="num">Value</th><th>Status</th><th><span class="sr">Actions</span></th></tr></thead>
     <tbody id="rows"></tbody>
@@ -548,8 +562,52 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
       act.appendChild(eb); act.appendChild(dl); tr.appendChild(act);
       body.appendChild(tr);
     });
-    bulkBar(list);
+    bulkBar(list); renderBird(list);
   }
+
+  /* ---------- bird's-eye view: the same inventory, grouped by category as photo containers ---------- */
+  var bevOn = false, bevShut = {};
+  try { bevOn = localStorage.getItem("cc_bev") === "1"; } catch (e) {}
+  function renderBird(list) {
+    var v = $("bevv"), tbl = document.querySelector(".wide"), b = $("bev");
+    b.classList.toggle("bev-on", bevOn); b.setAttribute("aria-pressed", String(bevOn));
+    v.hidden = !bevOn; tbl.style.display = bevOn ? "none" : ""; if (bbar) bbar.hidden = bevOn || !Object.keys(bsel).length;
+    if (!bevOn) { v.textContent = ""; return; }
+    var root = { kids: {}, items: [] }, boxes = 0, val = 0, cards = 0;
+    list.forEach(function (i) {
+      var path = [i.hobby || "other"].concat(Array.isArray(i.cat) ? i.cat : []), n = root;
+      path.forEach(function (seg, d) { var c = n.kids[seg]; if (!c) { c = n.kids[seg] = { name: d === 0 ? (HOBBIES[seg] || seg) : seg, key: (n.key || "") + "/" + seg, kids: {}, items: [] }; boxes++; } n = c; });
+      n.items.push(i); cards += (i.qty || 1); val += (i.value || 0) * (i.qty || 1);
+    });
+    (function tot(n) { n.n = n.items.reduce(function (a, i) { return a + (i.qty || 1); }, 0); n.v = n.items.reduce(function (a, i) { return a + (i.value || 0) * (i.qty || 1); }, 0); Object.keys(n.kids).forEach(function (k) { var c = tot(n.kids[k]); n.n += c.n; n.v += c.v; }); return n; })(root);
+    v.textContent = "";
+    var sm = el("div", "bsum"); [[cards, "card" + (cards === 1 ? "" : "s")], [boxes, "box" + (boxes === 1 ? "" : "es")], [val ? money(val) : null, "est. value"]].forEach(function (x) { if (x[0] == null) return; var c = el("span", "c"); c.appendChild(el("b", null, String(x[0]))); c.appendChild(document.createTextNode(" " + x[1])); sm.appendChild(c); });
+    var all = el("button", "ghost sm", "Collapse all"), exp = el("button", "ghost sm", "Expand all"); all.type = exp.type = "button";
+    all.onclick = function () { (function w(n) { Object.keys(n.kids).forEach(function (k) { bevShut[n.kids[k].key] = true; w(n.kids[k]); }); })(root); renderBird(list); };
+    exp.onclick = function () { bevShut = {}; renderBird(list); }; sm.appendChild(exp); sm.appendChild(all); v.appendChild(sm);
+    function node(n) {
+      var box = el("section", "bn" + (bevShut[n.key] ? " shut" : "")), h = el("button", "bnh"); h.type = "button"; h.setAttribute("aria-expanded", String(!bevShut[n.key]));
+      h.appendChild(el("span", "ch")); h.appendChild(el("span", "nm", n.name)); h.appendChild(el("span", "pl", n.n + " card" + (n.n === 1 ? "" : "s"))); if (n.v) h.appendChild(el("span", "vl", money(n.v)));
+      h.onclick = function () { bevShut[n.key] = !bevShut[n.key]; box.classList.toggle("shut", !!bevShut[n.key]); h.setAttribute("aria-expanded", String(!bevShut[n.key])); }; box.appendChild(h);
+      var body = el("div", "bnb");
+      if (n.items.length) {
+        var g = el("div", "btiles");
+        n.items.slice().sort(function (a, c) { return a.name.localeCompare(c.name, undefined, { numeric: true }); }).forEach(function (i) {
+          var t = el("button", "bt" + (i.status === "want" ? " w" : "")); t.type = "button"; t.title = i.name + (i.detail ? " \u00b7 " + i.detail : "") + (i.value ? " \u00b7 " + money(i.value) : "");
+          var ph = el("span", "ph"); ph.textContent = i.photos.length ? "" : "no photo"; t.appendChild(ph);
+          if (i.photos.length) photoUrl(i.photos[0]).then(function (u) { if (!u) return; var im = new Image(); im.alt = ""; im.src = u; ph.textContent = ""; ph.appendChild(im); });
+          if (i.status === "want") ph.appendChild(el("span", "wb", "Want")); if ((i.qty || 1) > 1) ph.appendChild(el("span", "q", "\u00d7" + i.qty));
+          t.appendChild(el("span", "nn", i.name));
+          t.onclick = function () { if (i.photos.length) openBox(i); else edit(i.id); }; g.appendChild(t);
+        });
+        body.appendChild(g);
+      }
+      Object.keys(n.kids).sort(function (a, c) { return a.localeCompare(c, undefined, { numeric: true }); }).forEach(function (k) { body.appendChild(node(n.kids[k])); });
+      box.appendChild(body); return box;
+    }
+    Object.keys(root.kids).sort(function (a, c) { return root.kids[a].name.localeCompare(root.kids[c].name); }).forEach(function (k) { v.appendChild(node(root.kids[k])); });
+  }
+  $("bev").onclick = function () { bevOn = !bevOn; try { localStorage.setItem("cc_bev", bevOn ? "1" : "0"); } catch (e) {} render(); };
 
   /* ---------- tick several items and delete them together ---------- */
   var bsel = bsel || {}, bbar = bbar || null;
