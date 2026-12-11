@@ -74,6 +74,7 @@
   .bt .nn { display:block; font-size:13px; line-height:1.25; margin-top:4px; color:#d4d4dc; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; word-break:break-word; }
   .bt .q, .bt .wb { position:absolute; font-size:12.5px; font-weight:700; border-radius:6px; padding:0 5px; background:#000c; color:#fff; } .bt .q { right:4px; bottom:4px; } .bt .wb { left:4px; top:4px; color:#c4b5fd; }
   .bev-on { background:#fbbf24 !important; color:#1a1005 !important; border-color:#fbbf24 !important; }
+  a.cmp { display:inline-block; margin-top:6px; font-size:14px; color:#fbbf24; text-decoration:none; } a.cmp:hover { text-decoration:underline; }
   .thumb { position:relative; width:52px; height:52px; padding:0; border:1px solid var(--line); border-radius:8px; overflow:hidden; background:#0b0f17; cursor:pointer; }
   .thumb img { width:100%; height:100%; object-fit:cover; display:block; }
   .thumb .cnt { position:absolute; right:2px; bottom:2px; font-size:13px; font-weight:700; background:#000b; color:#fff; border-radius:6px; padding:0 4px; }
@@ -248,7 +249,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
       <div class="s2"><label for="cond">Condition / grade</label><input id="cond" maxlength="40" placeholder="VG+, PSA 9, MS-65…" /></div>
       <div class="s1"><label for="qty">Qty</label><input id="qty" type="number" min="1" value="1" /></div>
       <div class="s2"><label for="paid">Paid ($)</label><input id="paid" type="number" min="0" step="0.01" placeholder="0.00" /></div>
-      <div class="s2"><label for="value">Est. value ($)</label><input id="value" type="number" min="0" step="0.01" placeholder="0.00" /></div>
+      <div class="s2"><label for="value">Est. value ($)</label><input id="value" type="number" min="0" step="0.01" placeholder="0.00" /><a href="#" id="comps" class="cmp" target="_blank" rel="noopener noreferrer" title="Opens eBay's sold listings for this item in a new tab. Nothing is sent until you click.">Check sold prices \u2197</a></div>
       <div class="s2"><label for="status">Status</label><select id="status"><option value="own">Own it</option><option value="want">Want it</option></select></div>
     </div>
     <div class="ph"><label>Photos</label>
@@ -559,11 +560,23 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
         i.photos.forEach(function (p) { delPhoto(p).catch(function () {}); delete urlCache[p]; });
         items = items.filter(function (x) { return x.id !== i.id; }); save(); render(); }); };
       if (i.status === "want") { var fb = el("button", null, "Found it"); fb.style.cssText = "padding:6px 10px;margin-right:6px"; fb.onclick = function () { foundIt(i); }; act.appendChild(fb); }
-      act.appendChild(eb); act.appendChild(dl); tr.appendChild(act);
+      var cu = compsUrl(i.name, i.detail, i.cond), ca = el("a", "cmp", "Sold prices \u2197"); ca.href = cu || "#"; ca.target = "_blank"; ca.rel = "noopener noreferrer"; ca.style.cssText = "margin:0 8px 0 0;font-size:14px"; ca.title = "Opens eBay's sold listings for this item in a new tab";
+      act.appendChild(ca); act.appendChild(eb); act.appendChild(dl); tr.appendChild(act);
       body.appendChild(tr);
     });
     bulkBar(list); renderBird(list);
   }
+
+  /* ---------- sold-price lookup: opens eBay's sold listings for the item, built from what you typed ---------- */
+  function compsUrl(name, detail, cond) {
+    var q = [name, detail, cond].map(function (x) { return (x || "").trim(); }).filter(Boolean).join(" ").replace(/\s+/g, " ").slice(0, 150);
+    return q ? "https://www.ebay.com/sch/i.html?_nkw=" + encodeURIComponent(q) + "&LH_Sold=1&LH_Complete=1&_sop=13" : "";
+  }
+  $("comps").onclick = function (e) {
+    var u = compsUrl($("name").value, $("detail").value, $("cond").value);
+    if (!u) { e.preventDefault(); flash("Type the item's name first, then check sold prices."); return; }
+    this.href = u;
+  };
 
   /* ---------- bird's-eye view: the same inventory, grouped by category as photo containers ---------- */
   var bevOn = false, bevShut = {};
