@@ -484,6 +484,38 @@ def del_visit(key: str, req: Request, resp: Response):
     return {"ok": True}
 
 
+@app.get("/api/crawl-find")
+def crawl_find(req: Request, site: str, zip: str = "", radius: int = 50, q: str = ""):
+    """Places near a ZIP on one crawler that you might have been to: shows from the last 60 days through this week, or hauntings."""
+    import datetime as dt
+    from urllib.parse import urlencode
+    if site not in SITES:
+        raise HTTPException(400, "Pick a crawler")
+    if limited("cf:" + client_ip(req), 90, 3600):
+        raise HTTPException(429, "Slow down a little")
+    if not re.fullmatch(r"\d{5}", zip or ""):
+        raise HTTPException(400, "Enter a 5-digit ZIP")
+    radius = max(10, min(int(radius), 500))
+    q = (q or "").strip()[:60]
+    args = {"near": zip, "radius": radius, "limit": 40}
+    if site != "hauntings.cloud":
+        today = dt.datetime.now(dt.timezone.utc).date()
+        args.update({"when": "all", "date_from": (today - dt.timedelta(days=60)).isoformat(), "date_to": (today + dt.timedelta(days=7)).isoformat(), "sort": "date"})
+    if q:
+        args["q"] = q
+    try:
+        with urllib.request.urlopen(urllib.request.Request(f"https://{site}/api/search?{urlencode(args)}", headers={"User-Agent": "collectandcrawl-find/1.0"}), timeout=15) as r:
+            d = json.load(r)
+    except Exception as e:
+        log.error("crawl-find %s failed: %s", site, type(e).__name__)
+        raise HTTPException(502, "That site didn't answer. Try again in a moment.")
+    path = "place" if site == "hauntings.cloud" else "show"
+    items = [{"site": site, "id": h["id"], "name": h["name"], "start_date": h.get("start_date") or "", "end_date": h.get("end_date") or h.get("start_date") or "",
+              "place": ", ".join(x for x in (h.get("city"), h.get("state_abbrev")) if x), "lat": h.get("lat"), "lon": h.get("lon"), "distance_mi": h.get("distance_mi"),
+              "url": f"https://{site}/{path}/{h['id']}"} for h in d.get("hits", [])]
+    return {"items": items, "total": d.get("total", len(items)), "center": d.get("center")}
+
+
 # ───────────── passkeys (WebAuthn): sign in with Face ID / Touch ID / a security key ─────────────
 RP_ID = SITE_URL.split("://", 1)[1].split("/")[0].split(":")[0]
 

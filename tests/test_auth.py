@@ -328,3 +328,9 @@ def test_visits(caplog):
         assert len(c.get("/api/visits").json()["visits"]) == 1
         assert c.delete("/api/visits/hauntings.cloud:abc").status_code == 200
         assert c.get("/api/visits").json()["visits"] == []
+
+
+def test_crawl_find_validation():
+    with TestClient(main.app) as c:
+        assert c.get("/api/crawl-find?site=evil.com&zip=43215").status_code == 400
+        assert c.get("/api/crawl-find?site=cardcrawl.cloud&zip=abc").status_code == 400
