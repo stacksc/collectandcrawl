@@ -62,6 +62,16 @@
   .mycol { display:inline-block; padding:9px 16px; border:1px solid var(--amber); border-radius:999px; color:var(--amber); text-decoration:none; font-weight:700; font-size:15px; }
   .mycol:hover, .mycol:focus-visible { background:var(--amber); color:#1a1005; }
   footer { margin-top:auto; padding:36px 20px; color:#71717a; font-size:13px; text-align:center; max-width:560px; line-height:1.5; }
+  .xplore { display:flex; align-items:center; gap:22px; width:min(760px,92vw); margin:34px auto 0; padding:22px 26px; border:1px solid #2b6f7c; border-radius:18px;
+    background:linear-gradient(135deg,#10222b,#0f1722 70%); color:inherit; text-decoration:none; box-shadow:0 0 40px #22d3ee14; transition:border-color .15s,box-shadow .15s,transform .15s; }
+  .xplore:hover, .xplore:focus-visible { border-color:var(--cyan); box-shadow:0 0 44px #22d3ee2e; transform:translateY(-1px); }
+  .xplore .glyph { flex:none; width:58px; height:58px; border-radius:16px; display:grid; place-items:center; font:700 17px ui-monospace,SFMono-Regular,Menlo,monospace; color:var(--cyan); background:#0b141c; border:1px solid #2b6f7c; }
+  .xplore .kick { font-size:11px; letter-spacing:.14em; font-weight:700; color:var(--cyan); text-transform:uppercase; }
+  .xplore h2 { margin:3px 0 4px; font-size:22px; letter-spacing:-.4px; }
+  .xplore p { margin:0; color:#b6bcc8; font-size:15px; line-height:1.5; }
+  .xplore .go { flex:none; margin-left:auto; padding:9px 16px; border:1px solid var(--cyan); border-radius:999px; color:var(--cyan); font-weight:700; font-size:15px; white-space:nowrap; }
+  .xplore:hover .go, .xplore:focus-visible .go { background:var(--cyan); color:#06161b; }
+  @media (max-width:640px) { .xplore { flex-direction:column; align-items:flex-start; gap:14px; padding:18px; } .xplore .go { margin-left:0; } }
   @media (prefers-reduced-motion:reduce) { .flow,.hub-glow { animation:none; } .flow { display:none; } }
 </style>
 </head>
@@ -123,6 +133,16 @@
   <a class="card live" href="https://bladecrawl.cloud/"><b>BladeCrawl</b><small>Knife and cutlery shows near you</small></a>
   <a class="card live" href="https://comiccrawl.cloud/"><b>ComicCrawl</b><small>Comic book shows and conventions near you</small></a>
 </section>
+
+<a class="xplore" href="https://cloudexplorer.fly.dev/" aria-label="Cloud Explorer: compare the command lines of the major clouds">
+  <span class="glyph" aria-hidden="true">&gt;_</span>
+  <span>
+    <span class="kick">Also from us &middot; free demo</span>
+    <h2>Cloud Explorer</h2>
+    <p>See how the big clouds work from the command line. Browse and search commands across AWS, Azure, Google Cloud, OCI and more, side by side.</p>
+  </span>
+  <span class="go">Try it &rarr;</span>
+</a>
 
 <footer>Each branch is a free crawler: accounts are optional, there are no ads, and visits are counted without cookies or personal data. Each one only shows you where things are. Dates and details change, so confirm before you go.</footer>
 <p style="text-align:center;font-size:13px;margin:24px 0"><a href="/trip" style="color:#bcbcc6">Plan a trip</a> · <a href="/suggest" style="color:#bcbcc6">Suggest a show</a> · <a href="/about" style="color:#bcbcc6">About</a> · <a href="/privacy" style="color:#bcbcc6">How it works &amp; privacy</a></p>
