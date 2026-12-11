@@ -757,6 +757,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
       });
       items.push({ id: id, hobby: HOBBIES[i.hobby] ? i.hobby : "other", name: i.name.slice(0, 120), detail: String(i.detail || "").slice(0, 120), cond: String(i.cond || "").slice(0, 40),
         qty: Math.max(1, parseInt(i.qty, 10) || 1), paid: num(i.paid), value: num(i.value), status: i.status === "want" ? "want" : "own", notes: String(i.notes || "").slice(0, 400), added: String(i.added || stamp()).slice(0, 10), photos: photos });
+      if (Array.isArray(i.cat) && i.cat.length) items[items.length - 1].cat = i.cat.slice(0, 4).map(function (c) { return String(c).slice(0, 40); }).filter(Boolean);
       added++;
     });
     return Promise.all(jobs).then(function () { save(); render(); notify("Imported " + added + " item" + (added === 1 ? "" : "s") + "."); });
