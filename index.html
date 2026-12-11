@@ -77,6 +77,19 @@
   .xplore .go { flex:none; margin-left:auto; padding:9px 16px; border:1px solid var(--cyan); border-radius:999px; color:var(--cyan); font-weight:700; font-size:15px; white-space:nowrap; }
   .xplore:hover .go, .xplore:focus-visible .go { background:var(--cyan); color:#06161b; }
   @media (max-width:640px) { .xplore { flex-direction:column; align-items:flex-start; gap:14px; padding:18px; } .xplore .go { margin-left:0; } }
+  /* hover/focus: the icon grows big, spins, shrinks back, and repeats while you stay on it (CSS only; off for reduced motion) */
+  .node text.ini, .node circle.dot { transform-box:fill-box; transform-origin:center; }
+  .node circle.dot { transition:transform .3s cubic-bezier(.3,1.6,.5,1), filter .3s; }
+  .node.live a:is(:hover,:focus-visible) circle.dot { transform:scale(1.22); filter:drop-shadow(0 0 16px #fbbf24bb); }
+  .node.live a:is(:hover,:focus-visible) text.ini { animation:grow-spin 1.8s ease-in-out infinite; }
+  .n-ghost a:is(:hover,:focus-visible) text.ini { animation-name:grow-wobble; }
+  .n-comic a:is(:hover,:focus-visible) text.ini { animation-name:grow-pow; animation-duration:1.4s; }
+  .n-coin a:is(:hover,:focus-visible) text.ini { animation-name:grow-flip; }
+  @keyframes grow-spin { 0%,100% { transform:scale(1) rotate(0); } 42%,58% { transform:scale(2) rotate(360deg); } }
+  @keyframes grow-wobble { 0%,100% { transform:scale(1) rotate(0); } 25% { transform:scale(1.8) rotate(-18deg); } 50% { transform:scale(2) rotate(18deg); } 75% { transform:scale(1.8) rotate(-12deg); } }
+  @keyframes grow-pow { 0%,100% { transform:scale(1) rotate(0); } 20% { transform:scale(2.3) rotate(-14deg); } 35% { transform:scale(1.8) rotate(10deg); } 50% { transform:scale(2.2) rotate(-8deg); } 70% { transform:scale(1.4) rotate(4deg); } }
+  @keyframes grow-flip { 0%,100% { transform:scale(1) scaleX(1); } 42%,58% { transform:scale(2) scaleX(-1); } }
+  @media (prefers-reduced-motion:reduce) { .node text.ini { animation:none!important; } .node circle.dot { transition:none; } }
   @media (prefers-reduced-motion:reduce) { .flow,.hub-glow { animation:none; } .flow { display:none; } }
 </style>
 </head>
@@ -110,22 +123,22 @@
     <text x="450" y="296" text-anchor="middle" font-size="15" font-weight="800" fill="#f4f4f5">Collect</text>
     <text x="450" y="316" text-anchor="middle" font-size="15" font-weight="800" fill="#fbbf24">&amp; Crawl</text>
 
-    <g class="node live"><a href="https://bladecrawl.cloud/?from=collectandcrawl.cloud"><circle class="dot" cx="450" cy="85" r="38"/>
+    <g class="node live n-blade"><a href="https://bladecrawl.cloud/?from=collectandcrawl.cloud"><circle class="dot" cx="450" cy="85" r="38"/>
       <text class="t" x="506" y="83" text-anchor="start">BladeCrawl</text><text class="s" x="506" y="105" text-anchor="start">Knife &amp; cutlery shows</text>
       <text class="ini" x="450" y="94" text-anchor="middle">🗡️</text></a></g>
-    <g class="node live"><a href="https://hauntings.cloud/?from=collectandcrawl.cloud"><circle class="dot" cx="718" cy="192" r="38"/>
+    <g class="node live n-ghost"><a href="https://hauntings.cloud/?from=collectandcrawl.cloud"><circle class="dot" cx="718" cy="192" r="38"/>
       <text class="t" x="718" y="258" text-anchor="middle">Hauntings</text><text class="s" x="718" y="280" text-anchor="middle">Reported hauntings &amp; eerie places</text>
       <text class="ini" x="718" y="201" text-anchor="middle">👻</text></a></g>
-    <g class="node live"><a href="https://comiccrawl.cloud/?from=collectandcrawl.cloud"><circle class="dot" cx="718" cy="408" r="38"/>
+    <g class="node live n-comic"><a href="https://comiccrawl.cloud/?from=collectandcrawl.cloud"><circle class="dot" cx="718" cy="408" r="38"/>
       <text class="t" x="718" y="474" text-anchor="middle">ComicCrawl</text><text class="s" x="718" y="496" text-anchor="middle">Comic book shows &amp; conventions</text>
       <text class="ini" x="718" y="417" text-anchor="middle">💥</text></a></g>
-    <g class="node live"><a href="https://coincrawl.cloud/?from=collectandcrawl.cloud"><circle class="dot" cx="450" cy="515" r="38"/>
+    <g class="node live n-coin"><a href="https://coincrawl.cloud/?from=collectandcrawl.cloud"><circle class="dot" cx="450" cy="515" r="38"/>
       <text class="t" x="450" y="581" text-anchor="middle">CoinCrawl</text><text class="s" x="450" y="603" text-anchor="middle">Coin &amp; currency shows</text>
       <text class="ini" x="450" y="524" text-anchor="middle">🪙</text></a></g>
-    <g class="node live"><a href="https://recordcrawl.cloud/?from=collectandcrawl.cloud"><circle class="dot" cx="182" cy="408" r="38"/>
+    <g class="node live n-rec"><a href="https://recordcrawl.cloud/?from=collectandcrawl.cloud"><circle class="dot" cx="182" cy="408" r="38"/>
       <text class="t" x="182" y="474" text-anchor="middle">RecordCrawl</text><text class="s" x="182" y="496" text-anchor="middle">Record fairs &amp; swap meets</text>
       <text class="ini" x="182" y="417" text-anchor="middle">💿</text></a></g>
-    <g class="node live"><a href="https://cardcrawl.cloud/?from=collectandcrawl.cloud"><circle class="dot" cx="182" cy="192" r="38"/>
+    <g class="node live n-card"><a href="https://cardcrawl.cloud/?from=collectandcrawl.cloud"><circle class="dot" cx="182" cy="192" r="38"/>
       <text class="t" x="182" y="258" text-anchor="middle">CardCrawl</text><text class="s" x="182" y="280" text-anchor="middle">Card shows &amp; auctions</text>
       <text class="ini" x="182" y="201" text-anchor="middle">🃏</text></a></g>
   </svg>
