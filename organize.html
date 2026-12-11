@@ -99,6 +99,7 @@
   }
   function tx(mode, fn) { return db().then(function (d) { return new Promise(function (res, rej) { var t = d.transaction("photos", mode), s = t.objectStore("photos"), out = fn(s);
     t.oncomplete = function () { res(out && out.result !== undefined ? out.result : undefined); }; t.onerror = function () { rej(t.error); }; t.onabort = function () { rej(t.error); }; }); }); }
+  function delPhoto(id) { return tx("readwrite", function (s) { s.delete(id); }); }
   function putPhoto(id, blob) { return tx("readwrite", function (s) { s.put({ id: id, blob: blob }); }); }
   function getPhoto(id) { return tx("readonly", function (s) { return s.get(id); }).then(function (r) { return r && r.blob; }); }
   var urlCache = {};
@@ -197,6 +198,12 @@
     if (np.length + depthBelow(src) > MAXLEN) return notify("That would nest boxes too deeply. Boxes can go " + (MAXLEN - 1) + " levels below a hobby.");
     if (exists(np)) return notify("There's already a box called “" + src[src.length - 1] + "” there.");
     applyMove(src, np); collapsed[K(dst)] = false; draw();
+  }
+  function deleteCards(ids) {
+    var gone = items.filter(function (i) { return ids.indexOf(i.id) >= 0; }); if (!gone.length) return;
+    gone.forEach(function (i) { (i.photos || []).forEach(function (p) { delPhoto(p).catch(function () {}); delete urlCache[p]; }); });
+    items = items.filter(function (i) { return ids.indexOf(i.id) < 0; }); selCards = {}; save(); draw();
+    say("Deleted " + gone.length + " card" + (gone.length === 1 ? "" : "s") + ".");
   }
   function moveCards(ids, path) {
     var n = 0; items.forEach(function (i) { if (ids.indexOf(i.id) >= 0) { i.hobby = path[0]; i.cat = path.slice(1); n++; } });
@@ -330,6 +337,7 @@
       var s = document.createElement("select"); var o0 = document.createElement("option"); o0.value = ""; o0.textContent = "Choose a box"; s.appendChild(o0);
       allBoxes().forEach(function (b) { if (K(b.path) === K(n.path)) return; var o = document.createElement("option"); o.value = K(b.path); o.textContent = label(b.path); s.appendChild(o); });
       box.appendChild(s); skin(s); var b = el("button", null, "Move"); b.type = "button"; b.style.marginTop = "10px"; b.onclick = function () { var t = byKey[s.value]; if (!t) return say("Choose a box first.", true); moveCards(ids, t.path); }; box.appendChild(b);
+      var dz = el("button", "danger", "Delete " + ids.length + " selected"); dz.type = "button"; dz.style.cssText = "margin:10px 0 0 8px"; dz.onclick = function () { confirmBox("Delete " + ids.length + " card" + (ids.length === 1 ? "" : "s") + " and their photos from this device? This can't be undone.", "Delete", function () { deleteCards(ids); }); }; box.appendChild(dz);
     }
   }
 

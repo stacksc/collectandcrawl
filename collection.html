@@ -258,7 +258,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
   </div>
 
   <div class="wide"><table>
-    <thead><tr><th><span class="sr">Photo</span></th><th>Item</th><th class="hide">Hobby</th><th class="hide">Condition</th><th class="num">Qty</th><th class="num hide">Paid</th><th class="num">Value</th><th>Status</th><th><span class="sr">Actions</span></th></tr></thead>
+    <thead><tr><th style="width:34px"><input type="checkbox" id="selall" aria-label="Tick all items shown"></th><th><span class="sr">Photo</span></th><th>Item</th><th class="hide">Hobby</th><th class="hide">Condition</th><th class="num">Qty</th><th class="num hide">Paid</th><th class="num">Value</th><th>Status</th><th><span class="sr">Actions</span></th></tr></thead>
     <tbody id="rows"></tbody>
   </table></div>
   <div class="empty" id="empty" hidden>Nothing here yet. Add your first item above.</div>
@@ -513,8 +513,10 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
     var list = filtered(), body = $("rows"); body.textContent = "";
     $("empty").hidden = list.length > 0;
     $("empty").textContent = items.length ? "No items match your filters." : "Nothing here yet. Add your first item above.";
+    bsel = bsel || {}; var live = {}; items.forEach(function (i) { live[i.id] = 1; }); Object.keys(bsel).forEach(function (k) { if (!live[k]) delete bsel[k]; });
     list.sort(function (a, b) { return a.name.localeCompare(b.name); }).forEach(function (i) {
       var tr = document.createElement("tr");
+      var ck = el("td"), cx = el("input"); cx.type = "checkbox"; cx.checked = !!bsel[i.id]; cx.setAttribute("aria-label", "Tick " + i.name); cx.onchange = function () { if (cx.checked) bsel[i.id] = 1; else delete bsel[i.id]; bulkBar(list); }; ck.appendChild(cx); tr.appendChild(ck);
       var ph = el("td"); ph.style.width = "64px";
       if (i.photos.length) {
         var b = el("button", "thumb"); b.type = "button"; b.setAttribute("aria-label", "View " + i.photos.length + " photo(s) of " + i.name);
@@ -546,6 +548,27 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
       act.appendChild(eb); act.appendChild(dl); tr.appendChild(act);
       body.appendChild(tr);
     });
+    bulkBar(list);
+  }
+
+  /* ---------- tick several items and delete them together ---------- */
+  var bsel = bsel || {}, bbar = bbar || null;
+  function bulkBar(list) {
+    var tbl = $("rows").parentNode, n = Object.keys(bsel).length;
+    if (!bbar) { bbar = el("div"); bbar.style.cssText = "display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 10px"; tbl.parentNode.insertBefore(bbar, tbl); }
+    bbar.textContent = ""; bbar.hidden = !n;
+    var sa = $("selall"); if (sa) { var shown = list.filter(function (i) { return bsel[i.id]; }).length; sa.checked = list.length > 0 && shown === list.length; sa.indeterminate = shown > 0 && shown < list.length; sa.onchange = function () { list.forEach(function (i) { if (sa.checked) bsel[i.id] = 1; else delete bsel[i.id]; }); render(); }; }
+    if (!n) return;
+    bbar.appendChild(el("b", null, n + " ticked"));
+    var clr = el("button", "ghost sm", "Clear"); clr.type = "button"; clr.onclick = function () { bsel = {}; render(); }; bbar.appendChild(clr);
+    var del = el("button", "danger sm", "Delete " + n + " ticked"); del.type = "button";
+    del.onclick = function () {
+      var gone = items.filter(function (i) { return bsel[i.id]; }), np = gone.reduce(function (a, i) { return a + i.photos.length; }, 0);
+      ask("Delete " + gone.length + " item" + (gone.length === 1 ? "" : "s") + (np ? " and " + np + " photo" + (np === 1 ? "" : "s") : "") + "? This can't be undone.", "Delete", function () {
+        gone.forEach(function (i) { i.photos.forEach(function (p) { delPhoto(p).catch(function () {}); delete urlCache[p]; }); });
+        items = items.filter(function (i) { return !bsel[i.id]; }); bsel = {}; save(); render(); });
+    };
+    bbar.appendChild(del);
   }
 
   /* ---------- photo viewer ---------- */
