@@ -534,3 +534,10 @@ def test_volunteering_back_link_only_trusts_our_own_sites():
     assert 'id="back"' in page and "SITE_BACK" in page and "hasOwnProperty" in page
     assert "https://neighborly.help/log" in page and "from=" not in page.replace("?from=", "")      # it reads ?from= but never copies it into a link
     assert "location.href = from" not in page and "href = from" not in page
+
+
+def test_my_volunteering_is_not_in_the_main_navigation():
+    assert "volunteering" not in open("index.html").read().lower()                            # front page: no link at all
+    top = open("collection.html").read().split('<nav class="tnav"')[1].split("</nav>")[0]
+    assert "volunteering" not in top.lower()                                                    # not in the top menu either
+    assert "View on the hub" in open("collection.html").read()                                  # reachable from Linked crawlers
