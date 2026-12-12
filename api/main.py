@@ -27,6 +27,7 @@ from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Red
 from pydantic import BaseModel, Field
 
 from . import storage
+from . import neighborly
 
 ROOT = Path(__file__).resolve().parent.parent
 DB_PATH = Path(os.getenv("HUB_DB", "/data/hub.db"))
@@ -36,6 +37,7 @@ ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
 AI_MODEL = os.getenv("AI_MODEL", "claude-haiku-5-5")
 AI_PER_USER_DAY = int(os.getenv("AI_PER_USER_DAY", "20"))
 AI_TOTAL_DAY = int(os.getenv("AI_TOTAL_DAY", "300"))
+NEIGHBORLY_URL = os.getenv("NEIGHBORLY_URL", "").rstrip("/")   # empty = the Neighborly panel and reminder are off
 ADMIN_EMAILS = {e.strip().lower() for e in os.getenv("ADMIN_EMAILS", "").split(",") if e.strip()}
 MAIL_FROM = os.getenv("MAIL_FROM", "Collect & Crawl <login@collectandcrawl.cloud>")
 COOKIE = "cc_session"
@@ -108,6 +110,7 @@ CREATE TABLE IF NOT EXISTS suggestions (id INTEGER PRIMARY KEY AUTOINCREMENT, cr
 CREATE TABLE IF NOT EXISTS feedback (id INTEGER PRIMARY KEY AUTOINCREMENT, created INTEGER NOT NULL, source TEXT NOT NULL, message TEXT NOT NULL, contact TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS hit_dims (site TEXT NOT NULL, day TEXT NOT NULL, dim TEXT NOT NULL, val TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (site, day, dim, val));
 CREATE TABLE IF NOT EXISTS hits (site TEXT NOT NULL, day TEXT NOT NULL, views INTEGER NOT NULL DEFAULT 0, uniques INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (site, day));
+CREATE TABLE IF NOT EXISTS neighborly_reminders (ran INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS freshness_runs (id INTEGER PRIMARY KEY AUTOINCREMENT, ran INTEGER NOT NULL, report TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS reminders (user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, enabled INTEGER NOT NULL DEFAULT 0, token TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS reminder_log (user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, key TEXT NOT NULL, sent INTEGER NOT NULL, PRIMARY KEY (user_id, key));
@@ -140,6 +143,7 @@ def _init() -> None:
     backup.start(str(DB_PATH))
     threading.Thread(target=_reminder_loop, daemon=True, name="reminders").start()
     threading.Thread(target=_freshness_loop, daemon=True, name="freshness").start()
+    threading.Thread(target=_neighborly_loop, daemon=True, name="neighborly").start()
 
 
 # ───────────── rate limiting (in memory; one machine) ─────────────
@@ -1471,6 +1475,39 @@ def admin_freshness_run(req: Request, resp: Response):
         return {"started": False, "running": True}
     threading.Thread(target=run_freshness, daemon=True, name="freshness-now").start()
     return {"started": True}
+
+
+# ───────────── Neighborly (separate project; admin-only, never linked from the public pages) ─────────────
+def run_neighborly_check() -> dict:
+    """Ask Neighborly for its status; email the first admin when its data is due for a rebuild, at most once every 30 days."""
+    r = neighborly.fetch_status(NEIGHBORLY_URL)
+    if r["ok"] and r["due"] and ADMIN_EMAILS:
+        with db() as c:
+            last = c.execute("SELECT MAX(ran) m FROM neighborly_reminders").fetchone()["m"] or 0
+            if now() - last > 30 * 86400:
+                send_mail(sorted(ADMIN_EMAILS)[0], "Neighborly data is due for a rebuild", neighborly.reminder_text(r, f"{SITE_URL}/admin#neighborly"))
+                c.execute("INSERT INTO neighborly_reminders(ran) VALUES(?)", (now(),))
+                c.execute("DELETE FROM neighborly_reminders WHERE ran < ?", (now() - 365 * 86400,))
+    return r
+
+
+def _neighborly_loop() -> None:
+    time.sleep(600)
+    while True:
+        try:
+            if NEIGHBORLY_URL and 13 <= time.gmtime().tm_hour <= 16:
+                run_neighborly_check()
+        except Exception as e:
+            log.error("neighborly check failed: %s", type(e).__name__)
+        time.sleep(3600)
+
+
+@app.get("/api/admin/neighborly")
+def admin_neighborly(req: Request, resp: Response):
+    require_admin(req, resp)
+    if not NEIGHBORLY_URL:
+        return {"configured": False}
+    return {"configured": True, "url": NEIGHBORLY_URL, **neighborly.fetch_status(NEIGHBORLY_URL)}
 
 
 @app.get("/robots.txt", include_in_schema=False)

@@ -348,3 +348,38 @@ def test_every_served_page_is_copied_into_the_image():
     docker = (Path(__file__).resolve().parent.parent / "Dockerfile").read_text()
     missing = sorted({f for f in main.PAGES.values() if f.split("/")[0].split(".")[0] not in docker})
     assert not missing, f"add to the Dockerfile COPY line: {missing}"
+
+
+def test_neighborly_panel_is_admin_only_and_off_by_default(caplog, monkeypatch):
+    import datetime as dt
+    from api import neighborly
+    sent = []
+    monkeypatch.setattr(main, "send_mail", lambda to, subj, text: sent.append((to, subj)))
+    st = {"built": "2026-10-01", "orgs": 10, "verified": 2, "by_category": {"food": 4}, "by_state": {"LA": 10}}
+    monkeypatch.setattr(neighborly, "fetch_status", lambda base, today=None: {"ok": True, "status": st, "age_days": 60, "due": True})
+    with TestClient(main.app) as c:
+        assert c.get("/api/admin/neighborly").status_code == 401
+        login(c, caplog, "nb@x.co")
+        assert c.get("/api/admin/neighborly").status_code == 403
+        monkeypatch.setattr(main, "ADMIN_EMAILS", {"nb@x.co"})
+        monkeypatch.setattr(main, "NEIGHBORLY_URL", "")
+        assert c.get("/api/admin/neighborly").json() == {"configured": False}
+        monkeypatch.setattr(main, "NEIGHBORLY_URL", "https://neighborly.example")
+        d = c.get("/api/admin/neighborly").json()
+        assert d["configured"] and d["ok"] and d["due"] and d["status"]["orgs"] == 10
+        main.run_neighborly_check(); main.run_neighborly_check()
+        assert sent == [("nb@x.co", "Neighborly data is due for a rebuild")]   # one reminder, not two
+    # the public front door never mentions it
+    assert "neighborly" not in open("index.html").read().lower()
+
+
+def test_neighborly_fetch_status_rules(monkeypatch):
+    import datetime as dt
+    from api import neighborly
+    assert neighborly.fetch_status("http://evil.example")["ok"] is False   # https only (localhost excepted)
+    class R:
+        def read(self, n): return b'{"built": "2026-12-01", "orgs": 5}'
+    monkeypatch.setattr(neighborly.urllib.request, "urlopen", lambda *a, **k: R())
+    r = neighborly.fetch_status("https://n.example", dt.date(2026, 12, 11))
+    assert r["ok"] and r["age_days"] == 10 and r["due"] is False
+    assert neighborly.fetch_status("https://n.example", dt.date(2027, 1, 15))["due"] is True
