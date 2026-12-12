@@ -1178,6 +1178,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
     // starred shows
     var c5 = el("div", "sc w"); c5.appendChild(el("h3", null, "Starred shows")); var stars = el("div", "rows two"); c5.appendChild(stars); body.appendChild(c5);
     api("/api/stars", "GET").then(function (d) {
+      d.stars = d.stars.filter(function (x) { return x.site !== "neighborly.help"; });
       if (!d.stars.length) { stars.appendChild(el("p", null, "Star a show on any crawler and it appears here.")); return; }
       d.stars.forEach(function (x) {
         var rw = el("div", "star"), lf = el("div"); lf.appendChild(el("span", null, x.name)); lf.appendChild(el("small", null, [x.date, x.place, x.site].filter(Boolean).join(" · ")));
@@ -1345,7 +1346,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
     head.appendChild(el("h2", null, "My crawls")); head.firstChild.style.margin = "0"; card.appendChild(head);
     root.appendChild(card);
     if (!meta.email) { card.appendChild(el("p", "hint", "Sign in to keep a journal of the places you've been.")).style.marginTop = "10px"; return; }
-    if (visits === null) { card.appendChild(el("p", "hint", "Loading\u2026")).style.marginTop = "10px"; api("/api/visits", "GET").then(function (d) { visits = d.visits || []; if (tab === "crawls") renderCrawls(); }).catch(function () { visits = []; if (tab === "crawls") renderCrawls(); }); return; }
+    if (visits === null) { card.appendChild(el("p", "hint", "Loading\u2026")).style.marginTop = "10px"; api("/api/visits", "GET").then(function (d) { visits = (d.visits || []).filter(function (v) { return v.site !== "neighborly.help"; }); if (tab === "crawls") renderCrawls(); }).catch(function () { visits = []; if (tab === "crawls") renderCrawls(); }); return; }
     var rb = el("a", "btn sm", "+ Record a trip"); rb.href = "/record"; rb.style.textDecoration = "none"; head.appendChild(rb);
     var intro = el("p", "hint", "Every show and haunting you've been to, with your own notes. Tap \u201cI went here\u201d on any crawler site, or use Record a trip. Only you can see this."); intro.style.marginTop = "6px"; card.appendChild(intro);
     if (!visits.length) { var e = el("p", "hint", "Nothing here yet. Tap Record a trip to add your first."); e.style.marginTop = "10px"; card.appendChild(e); return; }
@@ -1603,7 +1604,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
     if (!huntCache.p || Date.now() - huntCache.t > 60000) {
       huntCache.t = Date.now();
       huntCache.p = Promise.all([
-        meta.email ? api("/api/stars", "GET").then(function (d) { return d.stars.filter(function (x) { return String(x.date || "") >= todayIso; }).map(function (x) { return { site: x.site, name: x.name, date: String(x.date).slice(0, 10), place: x.place, star: true }; }); }).catch(function () { return []; }) : [],
+        meta.email ? api("/api/stars", "GET").then(function (d) { return d.stars.filter(function (x) { return x.site !== "neighborly.help" && String(x.date || "") >= todayIso; }).map(function (x) { return { site: x.site, name: x.name, date: String(x.date).slice(0, 10), place: x.place, star: true }; }); }).catch(function () { return []; }) : [],
         api("/api/show-suggest?upcoming=1&q=&zip=" + encodeURIComponent(localStorage.getItem(ZK) || "") + "&radius=100", "GET").then(function (r) { return r.items.map(function (x) { return { site: x.site, name: x.name, date: x.start_date, place: [x.city, x.state].filter(Boolean).join(", "), dist: x.distance_mi, unconfirmed: x.unconfirmed }; }); }).catch(function () { return []; })]);
     }
     huntCache.p.then(function (r) {

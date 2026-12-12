@@ -46,7 +46,7 @@ COOKIE = "cc_session"
 LINK_TTL = 15 * 60
 SESSION_TTL = 180 * 24 * 3600  # "remember me": sliding, renewed on use
 SHORT_TTL = 24 * 3600          # shared computer: one day, browser-session cookie
-SITES = ["cardcrawl.cloud", "recordcrawl.cloud", "bladecrawl.cloud", "coincrawl.cloud", "comiccrawl.cloud", "hauntings.cloud"]
+SITES = ["cardcrawl.cloud", "recordcrawl.cloud", "bladecrawl.cloud", "coincrawl.cloud", "comiccrawl.cloud", "hauntings.cloud", "neighborly.help"]
 MAX_ITEMS = 3000
 MAX_ITEM_BYTES = 4000
 
@@ -1424,7 +1424,7 @@ def health():
 
 
 # ───────────── static pages ─────────────
-PAGES = {"about": "about.html", "manifest.webmanifest": "manifest.webmanifest", "sw.js": "sw.js", "icon-192.png": "icon-192.png", "icon-512.png": "icon-512.png", "apple-touch-icon.png": "apple-touch-icon.png", "feedback": "feedback.html", "admin": "admin.html", "connect": "connect.html", "privacy": "privacy.html", "how-it-works": "privacy.html", "": "index.html", "index.html": "index.html", "collection.html": "collection.html", "favicon.svg": "favicon.svg", "og.png": "og.png", "suggest": "suggest.html", "trip": "trip.html", "organize": "organize.html", "record": "record.html", "leaflet/leaflet.js": "leaflet/leaflet.js", "leaflet/leaflet.css": "leaflet/leaflet.css", "vendor/heic2any.min.js": "vendor/heic2any.min.js"}
+PAGES = {"volunteering": "volunteering.html", "about": "about.html", "manifest.webmanifest": "manifest.webmanifest", "sw.js": "sw.js", "icon-192.png": "icon-192.png", "icon-512.png": "icon-512.png", "apple-touch-icon.png": "apple-touch-icon.png", "feedback": "feedback.html", "admin": "admin.html", "connect": "connect.html", "privacy": "privacy.html", "how-it-works": "privacy.html", "": "index.html", "index.html": "index.html", "collection.html": "collection.html", "favicon.svg": "favicon.svg", "og.png": "og.png", "suggest": "suggest.html", "trip": "trip.html", "organize": "organize.html", "record": "record.html", "leaflet/leaflet.js": "leaflet/leaflet.js", "leaflet/leaflet.css": "leaflet/leaflet.css", "vendor/heic2any.min.js": "vendor/heic2any.min.js"}
 
 
 # ───────────── monthly freshness report ─────────────
@@ -1522,7 +1522,7 @@ def admin_neighborly(req: Request, resp: Response):
 
 @app.get("/robots.txt", include_in_schema=False)
 def robots():
-    return PlainTextResponse(f"User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /admin\nDisallow: /connect\nDisallow: /auth/\nSitemap: {SITE_URL}/sitemap.xml\n")
+    return PlainTextResponse(f"User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /admin\nDisallow: /connect\nDisallow: /volunteering\nDisallow: /auth/\nSitemap: {SITE_URL}/sitemap.xml\n")
 
 
 @app.get("/sitemap.xml", include_in_schema=False)

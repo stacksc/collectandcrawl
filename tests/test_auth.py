@@ -76,6 +76,32 @@ def test_prefs_stars_connect(caplog):
         with TestClient(main.app) as f:
             assert f.get("/api/prefs", headers={"Authorization": "Bearer " + tok}).status_code == 401
 
+def c_volunteering_page_ok():
+    page = open("volunteering.html").read()
+    coll = open("collection.html").read()
+    return ('name="robots" content="noindex' in page and "neighborly.help" in page
+            and coll.count('!== "neighborly.help"') >= 3)           # volunteer entries are kept out of My collection and My crawls
+
+
+def test_neighborly_site_can_star_and_record_a_volunteer_visit(caplog):
+    with TestClient(main.app) as c:
+        login(c, caplog, "nbvol@x.co")
+        tok = c.post("/api/connect", json={"site": "neighborly.help"}).json()
+        assert tok["return_to"].startswith("https://neighborly.help/#cc_token=")
+        hd = {"Authorization": "Bearer " + tok["token"]}
+        with TestClient(main.app) as f:
+            star = {"site": "neighborly.help", "name": "Second Harvest Food Bank", "place": "New Orleans, LA", "url": "https://neighborly.help/org/second-harvest-food-bank"}
+            assert f.put("/api/stars/neighborly.help:second-harvest", json=star, headers=hd).status_code == 200
+            visit = {**star, "visited": "2026-12-05", "rating": 0, "note": "Volunteered 3 h. Sorted cans."}
+            assert f.put("/api/visits/neighborly.help:second-harvest", json=visit, headers=hd).status_code == 200
+            assert f.put("/api/visits/neighborly.help:x", json={**visit, "site": "evil.example"}, headers=hd).status_code == 400
+            pre = f.options("/api/stars", headers={"Origin": "https://neighborly.help", "Access-Control-Request-Method": "GET", "Access-Control-Request-Headers": "authorization"})
+            assert pre.headers.get("access-control-allow-origin") == "https://neighborly.help" and "access-control-allow-credentials" not in pre.headers
+        assert any(v["site"] == "neighborly.help" and "3 h" in v["note"] for v in c.get("/api/visits").json()["visits"])
+    assert "neighborly" not in open("index.html").read().lower()                   # the public front door still never mentions it
+    assert c_volunteering_page_ok()
+
+
 def test_short_session_and_headers(caplog):
     with TestClient(main.app) as c:
         with caplog.at_level(logging.WARNING, logger="hub"):
@@ -416,3 +442,10 @@ def test_journal_client_passes_only_known_totals_and_needs_https(monkeypatch):
     monkeypatch.setattr(journal.urllib.request, "urlopen", lambda req, timeout=0: R(b'{"entries":1,"hours_total":2,"notes":"SECRET","org":"x"}'))
     r = journal.fetch_summary("https://j.example", "t")
     assert r["ok"] and "SECRET" not in str(r) and r["summary"]["entries"] == 1
+
+
+def test_volunteering_page_is_served_and_not_in_robots_allow_list():
+    with TestClient(main.app) as c:
+        r = c.get("/volunteering")
+        assert r.status_code == 200 and "My volunteering" in r.text
+        assert "Disallow: /volunteering" in c.get("/robots.txt").text

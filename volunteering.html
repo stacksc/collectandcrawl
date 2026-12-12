@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<title>My volunteering | Collect &amp; Crawl</title>
+<style>
+html{background:#0b0f17}body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:#0b0f17;color:#f4f4f5;margin:0;line-height:1.5}
+main{max-width:760px;margin:0 auto;padding:24px 16px 60px}h1{margin:0 0 4px;font-size:28px}h2{font-size:20px;margin:28px 0 10px}.muted{color:#a1a1aa}a{color:#fbbf24}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:16px 0}.stat,.row{background:#111827;border:1px solid #27272a;border-radius:12px;padding:12px 14px}.stat b{display:block;font-size:26px;color:#34d399}
+.list{display:grid;gap:10px;list-style:none;padding:0;margin:0}.row b{display:block}.row small{color:#a1a1aa}.top{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:12px}
+button{background:#fbbf24;color:#1a1005;border:0;border-radius:10px;padding:10px 18px;font-weight:700;font-size:15px;cursor:pointer}:focus-visible{outline:3px solid #fbbf24;outline-offset:2px}
+</style></head><body><main>
+<div class="top"><a href="/collection.html">&larr; My collection</a></div>
+<h1>My volunteering</h1><p class="muted">Groups you saved and shifts you logged on Neighborly. Only you can see this. It is kept separate from your collection.</p>
+<div id="body"><p class="muted" id="msg">Loading&hellip;</p></div>
+<script>
+(function () {
+  function el(t, c, x) { var e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; }
+  var body = document.getElementById("body"), SITE = "neighborly.help";
+  function get(p) { return fetch(p, { credentials: "same-origin" }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }); }
+  function hours(v) { var m = /Volunteered ([0-9.]+) h/.exec(v.note || ""); return m ? parseFloat(m[1]) : 0; }
+  get("/api/me").then(function () { return Promise.all([get("/api/visits"), get("/api/stars")]); }).then(function (r) {
+    var visits = r[0].visits.filter(function (v) { return v.site === SITE; }), stars = r[1].stars.filter(function (s) { return s.site === SITE; });
+    body.textContent = "";
+    var total = visits.reduce(function (a, v) { return a + hours(v); }, 0), yr = String(new Date().getFullYear());
+    var thisYear = visits.filter(function (v) { return (v.visited || "").indexOf(yr) === 0; }).reduce(function (a, v) { return a + hours(v); }, 0);
+    var st = el("div", "stats"); [[Math.round(thisYear * 100) / 100, "hours this year"], [Math.round(total * 100) / 100, "hours in total"], [new Set(visits.map(function (v) { return v.name.toLowerCase(); })).size, "groups helped"], [stars.length, "saved groups"]].forEach(function (x) { var d = el("div", "stat"); d.appendChild(el("b", null, String(x[0]))); d.appendChild(document.createTextNode(x[1])); st.appendChild(d); });
+    body.appendChild(st);
+    var go = el("p"), a = el("a", null, "Find a group or log a shift on Neighborly"); a.href = "https://neighborly.help/"; a.rel = "noopener"; go.appendChild(a); body.appendChild(go);
+    body.appendChild(el("h2", null, "Shifts"));
+    var ul = el("ul", "list");
+    visits.forEach(function (v) {
+      var li = el("li", "row"); li.appendChild(el("b", null, v.name)); li.appendChild(el("small", null, [v.visited, v.place].filter(Boolean).join(" · "))); if (v.note) li.appendChild(el("div", null, v.note)); ul.appendChild(li);
+    });
+    body.appendChild(visits.length ? ul : el("p", "muted", "No shifts yet. Tap “I went here” on a Neighborly listing."));
+    body.appendChild(el("h2", null, "Saved groups"));
+    var sl = el("ul", "list");
+    stars.forEach(function (s) { var li = el("li", "row"); var b = el("b"); if (/^https:\/\/neighborly\.help\//.test(s.url || "")) { var l = el("a", null, s.name); l.href = s.url; l.rel = "noopener"; b.appendChild(l); } else b.textContent = s.name; li.appendChild(b); li.appendChild(el("small", null, s.place || "")); sl.appendChild(li); });
+    body.appendChild(stars.length ? sl : el("p", "muted", "Nothing saved yet."));
+  }).catch(function () {
+    body.textContent = ""; var p = el("p", "muted", "Sign in to see your volunteering. "), l = el("a", null, "Sign in on My collection"); l.href = "/collection.html"; p.appendChild(l); body.appendChild(p);
+  });
+})();
+</script></main></body></html>
