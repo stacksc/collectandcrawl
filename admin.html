@@ -46,7 +46,7 @@
 <h1>Dashboard</h1><p class="sub">Totals only. No emails or items are shown here.</p>
 <p id="msg" role="status"></p>
 <div id="app" hidden>
-  <div class="tabs" role="tablist"><button role="tab" id="tab-overview" aria-selected="true">Overview</button><button role="tab" id="tab-data" aria-selected="false">Data</button><button role="tab" id="tab-suggest" aria-selected="false">Suggestions<span class="n" id="sgn" hidden></span></button><button role="tab" id="tab-feedback" aria-selected="false">Feedback<span class="n" id="fbn" hidden></span></button><button role="tab" id="tab-neighborly" aria-selected="false">Neighborly</button><button role="tab" id="tab-journal" aria-selected="false">Journal</button></div>
+  <div class="tabs" role="tablist"><button role="tab" id="tab-overview" aria-selected="true">Overview</button><button role="tab" id="tab-data" aria-selected="false">Data</button><button role="tab" id="tab-suggest" aria-selected="false">Suggestions<span class="n" id="sgn" hidden></span></button><button role="tab" id="tab-feedback" aria-selected="false">Feedback<span class="n" id="fbn" hidden></span></button><button role="tab" id="tab-neighborly" aria-selected="false">Neighborly</button><button role="tab" id="tab-journal" aria-selected="false">Volunteering</button></div>
   <section id="p-overview"></section><section id="p-data" hidden></section><section id="p-suggest" hidden></section><section id="p-feedback" hidden></section><section id="p-neighborly" hidden></section><section id="p-journal" hidden></section>
 </div></div>
 <script>
@@ -136,7 +136,7 @@ function journalPanel(d,o){o.textContent="";var c=el("div","card"),h=el("h2",nul
   if(!d.configured){c.appendChild(el("div","empty","Not connected. Set JOURNAL_URL and JOURNAL_STATUS_TOKEN on this app once the journal is deployed. Nothing is contacted until then."));o.appendChild(c);return}
   if(!d.ok){c.appendChild(el("div","empty","Could not reach the journal ("+d.error+")."));o.appendChild(c);return}
   var s=d.summary,g=el("div","site");[[s.hours_this_year,"hours this year"],[s.hours_total,"hours in total"],[s.groups,"groups helped"],[s.last_entry||"-","last entry"]].forEach(function(x){var q=el("div");q.appendChild(el("b",null,x[0]));q.appendChild(el("small",null,x[1]));g.appendChild(q)});c.appendChild(g);
-  var a=el("a",null,"Open the journal");a.href=d.url;a.rel="noopener noreferrer";var p=el("div","empty");p.appendChild(a);c.appendChild(p);o.appendChild(c)}
+  var a=el("a",null,"Open my volunteer journal");a.href=d.url;a.rel="noopener noreferrer";var p=el("div","empty");p.appendChild(a);c.appendChild(p);o.appendChild(c)}
 function neighborlyPanel(d,o){o.textContent="";var c=el("div","card"),h=el("h2",null,"Neighborly");h.appendChild(el("small",null,"separate site; data is built offline and shipped by hand"));c.appendChild(h);
   if(!d.configured){c.appendChild(el("div","empty","Not connected. Set NEIGHBORLY_URL on this app (for example https://neighborly.help) once the site is live. Nothing is contacted until then."));o.appendChild(c);return}
   if(!d.ok){c.appendChild(el("div","empty","Could not reach "+d.url+" ("+d.error+")."));o.appendChild(c);return}
