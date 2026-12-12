@@ -618,3 +618,24 @@ def test_neighborly_hits_use_their_own_key(monkeypatch):
     assert client.post("/api/hits", json=other, headers={"x-hit-key": "n" * 20}).status_code == 403  # and its key writes nothing else
     monkeypatch.setattr(m, "HIT_KEY_NEIGHBORLY", "")
     assert client.post("/api/hits", json=nb, headers={"x-hit-key": ""}).status_code == 403
+
+
+def test_neighborly_plans_and_gifts_sync_without_photos(caplog):
+    with TestClient(main.app) as c:
+        nb, cc = _two_sites(c, caplog, "nlog@x.co")
+        with TestClient(main.app) as f:
+            plan = {"orgId": "second-harvest", "org": "Second Harvest", "day": "2027-01-10", "time": "09:00", "hours": 2, "note": ""}
+            gift = {"day": "2026-12-01", "org": "Food bank", "kind": "money", "amount": 25, "note": "", "photos": ["abc123"]}
+            assert f.put("/api/nlog/plan/p1", json={"data": plan}, headers=nb).status_code == 200
+            assert f.put("/api/nlog/gift/g1", json={"data": gift}, headers=nb).status_code == 200
+            got = f.get("/api/nlog", headers=nb).json()
+            assert got["plans"][0]["id"] == "p1" and got["gifts"][0]["amount"] == 25
+            assert "photos" not in got["gifts"][0]                                # receipt photos never leave the device
+            assert f.put("/api/nlog/visit/v1", json={"data": plan}, headers=nb).status_code == 400   # help visits are not a kind
+            assert f.put("/api/nlog/gift/big", json={"data": {"note": "x" * 3000}}, headers=nb).status_code == 413
+            assert f.get("/api/nlog", headers=cc).status_code == 403              # other crawler tokens cannot read it
+            assert f.delete("/api/nlog/plan/p1", headers=nb).status_code == 200
+            after = f.get("/api/nlog", headers=nb).json()
+            assert after["plans"] == [] and after["gone"] == [{"kind": "plan", "id": "p1"}]       # other devices learn it was deleted
+            assert f.put("/api/nlog/plan/p1", json={"data": plan}, headers=nb).status_code == 409   # and a stale device cannot bring it back
+        assert c.get("/api/nlog").json()["gifts"][0]["id"] == "g1"                 # the signed-in account sees it too

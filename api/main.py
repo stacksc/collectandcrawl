@@ -131,6 +131,7 @@ CREATE TABLE IF NOT EXISTS prefs (user_id INTEGER PRIMARY KEY REFERENCES users(i
 CREATE TABLE IF NOT EXISTS stars (user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, key TEXT NOT NULL, data TEXT NOT NULL, added INTEGER NOT NULL, PRIMARY KEY (user_id, key));
 CREATE TABLE IF NOT EXISTS visits (user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, key TEXT NOT NULL, data TEXT NOT NULL, added INTEGER NOT NULL, PRIMARY KEY (user_id, key));
 CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires INTEGER NOT NULL, ttl INTEGER NOT NULL DEFAULT 15552000);
+CREATE TABLE IF NOT EXISTS nlog (user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, kind TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL, updated INTEGER NOT NULL, deleted INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, kind, id));
 CREATE TABLE IF NOT EXISTS items (user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, id TEXT NOT NULL, data TEXT, updated INTEGER NOT NULL,
   deleted INTEGER NOT NULL DEFAULT 0, srv INTEGER NOT NULL, PRIMARY KEY (user_id, id));
 CREATE INDEX IF NOT EXISTS items_srv ON items(user_id, srv);
@@ -234,7 +235,7 @@ def set_session_cookie(resp: Response, tok: str, ttl: int, remember: bool, secur
 
 
 # What a site's connection token may touch. Anything else (account, photos, passkeys, sign-out, connecting more sites) needs a real sign-in.
-TOKEN_PATHS = {"neighborly.help": ("/api/stars", "/api/visits", "/api/disconnect"),
+TOKEN_PATHS = {"neighborly.help": ("/api/stars", "/api/visits", "/api/nlog", "/api/disconnect"),
                "*": ("/api/stars", "/api/visits", "/api/prefs", "/api/profile", "/api/meetups", "/api/disconnect")}
 TOKEN_DAYS = {"neighborly.help": 90, "*": 365}
 STRICT_READ = {"neighborly.help"}          # these sites only ever see their own stars and visits; older crawler sites keep today's behaviour
@@ -590,6 +591,65 @@ def del_visit(key: str, req: Request, resp: Response):
         if old and not own_row(req, old["data"]):
             raise HTTPException(403, "That entry belongs to another site.")
         c.execute("DELETE FROM visits WHERE user_id=? AND key=?", (u["id"], key))
+    return {"ok": True}
+
+
+# ───────────── Neighborly log: scheduled shifts (plans) and gifts, kept so another device can show them ─────────────
+# Receipt photos are never sent. Help visits are never sent. Only Neighborly's token (or a signed-in session) reaches these.
+NLOG_KINDS = {"plan": 500, "gift": 3000}
+NLOG_MAX_BYTES = 2000
+
+
+class NLogIn(BaseModel):
+    data: dict
+
+
+@app.get("/api/nlog")
+def get_nlog(req: Request, resp: Response):
+    u = current_user(req, resp)
+    out = {"plans": [], "gifts": [], "gone": []}            # gone: ids deleted on some device, so the others drop them too
+    with db() as c:
+        for r in c.execute("SELECT kind, id, data, deleted FROM nlog WHERE user_id=?", (u["id"],)):
+            if r["deleted"]:
+                out["gone"].append({"kind": r["kind"], "id": r["id"]})
+            else:
+                out[r["kind"] + "s"].append(dict(json.loads(r["data"]), id=r["id"]))
+    return out
+
+
+@app.put("/api/nlog/{kind}/{id}")
+def put_nlog(kind: str, id: str, body: NLogIn, req: Request, resp: Response):
+    import re
+    same_origin(req)
+    u = current_user(req, resp)
+    if kind not in NLOG_KINDS or not re.match(KEY_RE, id):
+        raise HTTPException(400, "Bad kind or id")
+    data = {k: v for k, v in body.data.items() if k != "photos" and k != "id"}      # receipt photos never leave the device
+    raw = json.dumps(data)
+    if len(raw) > NLOG_MAX_BYTES:
+        raise HTTPException(413, "Entry too large")
+    with db() as c:
+        have = c.execute("SELECT deleted FROM nlog WHERE user_id=? AND kind=? AND id=?", (u["id"], kind, id)).fetchone()
+        if have and have["deleted"]:
+            raise HTTPException(409, "Deleted on another device")                    # a stale device cannot bring a deleted entry back
+        if not have and c.execute("SELECT COUNT(*) n FROM nlog WHERE user_id=? AND kind=? AND deleted=0", (u["id"], kind)).fetchone()["n"] >= NLOG_KINDS[kind]:
+            raise HTTPException(413, "Limit reached")
+        c.execute("INSERT INTO nlog(user_id,kind,id,data,updated) VALUES(?,?,?,?,?) ON CONFLICT(user_id,kind,id) DO UPDATE SET data=excluded.data, updated=excluded.updated",
+                  (u["id"], kind, id, raw, now()))
+    return {"ok": True}
+
+
+@app.delete("/api/nlog/{kind}/{id}")
+def del_nlog(kind: str, id: str, req: Request, resp: Response):
+    same_origin(req)
+    u = current_user(req, resp)
+    import re
+    if kind not in NLOG_KINDS or not re.match(KEY_RE, id):
+        raise HTTPException(400, "Bad kind or id")
+    with db() as c:
+        c.execute("DELETE FROM nlog WHERE user_id=? AND deleted=1 AND updated<?", (u["id"], now() - 90 * 86400))
+        c.execute("INSERT INTO nlog(user_id,kind,id,data,updated,deleted) VALUES(?,?,?,'{}',?,1) ON CONFLICT(user_id,kind,id) DO UPDATE SET data='{}', updated=excluded.updated, deleted=1",
+                  (u["id"], kind, id, now()))
     return {"ok": True}
 
 

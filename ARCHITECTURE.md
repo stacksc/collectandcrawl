@@ -24,7 +24,7 @@ Three separate apps. They share nothing except what is listed here.
 
 - Minted by `POST /api/connect` while signed in on the hub. One live token per site. Stored hashed.
 - A token belongs to **one site** and may only call that site's endpoints (`TOKEN_PATHS` in `api/main.py`):
-  - `neighborly.help`: stars, visits, disconnect
+  - `neighborly.help`: stars, visits, nlog (plans and gifts, no photos; deletes are kept 90 days so other devices drop them), disconnect
   - older crawler sites: stars, visits, prefs, profile, meetups, disconnect
 - A token can never reach the account, photos, passkeys, digest, sync, sign-out, or mint more tokens (403).
 - Writes and deletes are limited to entries whose `site` matches the token. `neighborly.help` also *reads* only its own entries (`STRICT_READ`). Older crawler sites still read all stars and visits (kept to avoid breaking them; tighten when their clients are checked).
