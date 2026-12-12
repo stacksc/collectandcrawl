@@ -46,8 +46,8 @@
 <h1>Dashboard</h1><p class="sub">Totals only. No emails or items are shown here.</p>
 <p id="msg" role="status"></p>
 <div id="app" hidden>
-  <div class="tabs" role="tablist"><button role="tab" id="tab-overview" aria-selected="true">Overview</button><button role="tab" id="tab-data" aria-selected="false">Data</button><button role="tab" id="tab-suggest" aria-selected="false">Suggestions<span class="n" id="sgn" hidden></span></button><button role="tab" id="tab-feedback" aria-selected="false">Feedback<span class="n" id="fbn" hidden></span></button><button role="tab" id="tab-neighborly" aria-selected="false">Neighborly</button></div>
-  <section id="p-overview"></section><section id="p-data" hidden></section><section id="p-suggest" hidden></section><section id="p-feedback" hidden></section><section id="p-neighborly" hidden></section>
+  <div class="tabs" role="tablist"><button role="tab" id="tab-overview" aria-selected="true">Overview</button><button role="tab" id="tab-data" aria-selected="false">Data</button><button role="tab" id="tab-suggest" aria-selected="false">Suggestions<span class="n" id="sgn" hidden></span></button><button role="tab" id="tab-feedback" aria-selected="false">Feedback<span class="n" id="fbn" hidden></span></button><button role="tab" id="tab-neighborly" aria-selected="false">Neighborly</button><button role="tab" id="tab-journal" aria-selected="false">Journal</button></div>
+  <section id="p-overview"></section><section id="p-data" hidden></section><section id="p-suggest" hidden></section><section id="p-feedback" hidden></section><section id="p-neighborly" hidden></section><section id="p-journal" hidden></section>
 </div></div>
 <script>
 function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
@@ -59,8 +59,8 @@ function group(name,tiles){var f=document.createDocumentFragment();f.appendChild
 function chart(title,sub,a){var c=el("div","card"),h=el("h2",null,title);h.appendChild(el("small",null,sub));c.appendChild(h);var mx=Math.max.apply(null,a.map(function(x){return x.n}).concat([1])),b=el("div","bars");
   a.forEach(function(x){var i=el("i",x.n?"":"z");i.style.height=Math.round(x.n/mx*100)+"%";i.title=x.day+": "+x.n;b.appendChild(i)});c.appendChild(b);var ax=el("div","ax");ax.appendChild(el("span",null,a[0].day));ax.appendChild(el("span",null,a[a.length-1].day));c.appendChild(ax);return c}
 function pill(on,t){return el("span","pill "+(on?"ok":"off"),t)}
-function tabs(){["overview","data","suggest","feedback","neighborly"].forEach(function(k){document.getElementById("tab-"+k).onclick=function(){show(k)}})}
-function show(k){["overview","data","suggest","feedback","neighborly"].forEach(function(x){document.getElementById("p-"+x).hidden=x!==k;document.getElementById("tab-"+x).setAttribute("aria-selected",String(x===k))});history.replaceState(null,"","#"+k)}
+function tabs(){["overview","data","suggest","feedback","neighborly","journal"].forEach(function(k){document.getElementById("tab-"+k).onclick=function(){show(k)}})}
+function show(k){["overview","data","suggest","feedback","neighborly","journal"].forEach(function(x){document.getElementById("p-"+x).hidden=x!==k;document.getElementById("tab-"+x).setAttribute("aria-selected",String(x===k))});history.replaceState(null,"","#"+k)}
 function overview(d,o){
   o.appendChild(group("People",[tile(d.users,"accounts"),tile(d.new_7d,"new this week"),tile(d.active_sessions,"signed in now"),tile(d.passkey_users,"use a passkey")]));
   o.appendChild(group("Collections",[tile(d.with_items,"accounts with items"),tile(d.items,"items synced"),tile(d.photos,"photos ("+d.photo_mb+" MB)")]));
@@ -132,6 +132,11 @@ function suggestions(f,o){var c=el("div","card"),h=el("h2",null,"Show suggestion
     [["added","Mark added"],["rejected","Reject"],["new","Reset"]].forEach(function(s){if(s[0]===x.status)return;var b=el("button",null,s[1]);b.style.cssText="margin-left:8px;padding:2px 10px;border-radius:8px;border:1px solid #3f3f46;background:#0b0f17;color:#fbbf24;cursor:pointer;font:inherit;font-size:12px";
       b.onclick=function(){fetch("/api/admin/suggestions/"+x.id,{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({status:s[0]})}).then(function(){return get("/api/admin/suggestions")}).then(function(g){o.textContent="";suggestions(g,o)})};m.appendChild(b)});
     d.appendChild(m);c.appendChild(d)});o.appendChild(c);var n=document.getElementById("sgn");n.textContent=nw;n.hidden=!nw}
+function journalPanel(d,o){o.textContent="";var c=el("div","card"),h=el("h2",null,"Volunteer journal");h.appendChild(el("small",null,"separate private app; totals only"));c.appendChild(h);
+  if(!d.configured){c.appendChild(el("div","empty","Not connected. Set JOURNAL_URL and JOURNAL_STATUS_TOKEN on this app once the journal is deployed. Nothing is contacted until then."));o.appendChild(c);return}
+  if(!d.ok){c.appendChild(el("div","empty","Could not reach the journal ("+d.error+")."));o.appendChild(c);return}
+  var s=d.summary,g=el("div","site");[[s.hours_this_year,"hours this year"],[s.hours_total,"hours in total"],[s.groups,"groups helped"],[s.last_entry||"-","last entry"]].forEach(function(x){var q=el("div");q.appendChild(el("b",null,x[0]));q.appendChild(el("small",null,x[1]));g.appendChild(q)});c.appendChild(g);
+  var a=el("a",null,"Open the journal");a.href=d.url;a.rel="noopener noreferrer";var p=el("div","empty");p.appendChild(a);c.appendChild(p);o.appendChild(c)}
 function neighborlyPanel(d,o){o.textContent="";var c=el("div","card"),h=el("h2",null,"Neighborly");h.appendChild(el("small",null,"separate site; data is built offline and shipped by hand"));c.appendChild(h);
   if(!d.configured){c.appendChild(el("div","empty","Not connected. Set NEIGHBORLY_URL on this app (for example https://neighborly.help) once the site is live. Nothing is contacted until then."));o.appendChild(c);return}
   if(!d.ok){c.appendChild(el("div","empty","Could not reach "+d.url+" ("+d.error+")."));o.appendChild(c);return}
@@ -149,6 +154,7 @@ get("/api/admin/stats").then(function(d){msg.hidden=true;app.hidden=false;tabs()
   get("/api/admin/freshness").then(function(f){data(f,document.getElementById("p-data"))}).catch(function(){});
   get("/api/admin/suggestions").then(function(f){suggestions(f,document.getElementById("p-suggest"))}).catch(function(){});
   get("/api/admin/feedback").then(function(f){feedback(f,document.getElementById("p-feedback"))}).catch(function(){});
+  get("/api/admin/journal").then(function(d){journalPanel(d,document.getElementById("p-journal"))}).catch(function(){});
   get("/api/admin/neighborly").then(function(d){neighborlyPanel(d,document.getElementById("p-neighborly"))}).catch(function(){});
-  var h=location.hash.slice(1);if(["data","suggest","feedback","neighborly"].indexOf(h)>-1)show(h)}).catch(function(){});
+  var h=location.hash.slice(1);if(["data","suggest","feedback","neighborly","journal"].indexOf(h)>-1)show(h)}).catch(function(){});
 </script></html>

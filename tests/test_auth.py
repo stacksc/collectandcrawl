@@ -383,3 +383,36 @@ def test_neighborly_fetch_status_rules(monkeypatch):
     r = neighborly.fetch_status("https://n.example", dt.date(2026, 12, 11))
     assert r["ok"] and r["age_days"] == 10 and r["due"] is False
     assert neighborly.fetch_status("https://n.example", dt.date(2027, 1, 15))["due"] is True
+
+
+def test_journal_panel_is_admin_only_off_by_default_and_passes_totals_only(caplog, monkeypatch):
+    from api import journal
+    seen = {}
+    def fake(base, token):
+        seen["args"] = (base, token)
+        return {"ok": True, "summary": {"entries": 3, "hours_total": 7.5, "entries_this_year": 3, "hours_this_year": 7.5, "last_entry": "2026-12-01", "groups": 2}}
+    monkeypatch.setattr(journal, "fetch_summary", fake)
+    with TestClient(main.app) as c:
+        assert c.get("/api/admin/journal").status_code == 401
+        login(c, caplog, "jr@x.co")
+        assert c.get("/api/admin/journal").status_code == 403
+        monkeypatch.setattr(main, "ADMIN_EMAILS", {"jr@x.co"})
+        monkeypatch.setattr(main, "JOURNAL_URL", "")
+        assert c.get("/api/admin/journal").json() == {"configured": False}
+        monkeypatch.setattr(main, "JOURNAL_URL", "https://journal.example")
+        assert c.get("/api/admin/journal").json() == {"configured": False}          # a URL without a token is still off
+        monkeypatch.setattr(main, "JOURNAL_STATUS_TOKEN", "tok")
+        d = c.get("/api/admin/journal").json()
+        assert d["configured"] and d["ok"] and d["summary"]["hours_total"] == 7.5 and seen["args"] == ("https://journal.example", "tok")
+        assert "tok" not in str(d)
+    assert "journal" not in open("index.html").read().lower()
+
+
+def test_journal_client_passes_only_known_totals_and_needs_https(monkeypatch):
+    from api import journal
+    import io
+    assert journal.fetch_summary("http://evil.example", "t")["ok"] is False
+    class R(io.BytesIO): pass
+    monkeypatch.setattr(journal.urllib.request, "urlopen", lambda req, timeout=0: R(b'{"entries":1,"hours_total":2,"notes":"SECRET","org":"x"}'))
+    r = journal.fetch_summary("https://j.example", "t")
+    assert r["ok"] and "SECRET" not in str(r) and r["summary"]["entries"] == 1

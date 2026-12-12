@@ -27,7 +27,7 @@ from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Red
 from pydantic import BaseModel, Field
 
 from . import storage
-from . import neighborly
+from . import journal, neighborly
 
 ROOT = Path(__file__).resolve().parent.parent
 DB_PATH = Path(os.getenv("HUB_DB", "/data/hub.db"))
@@ -37,6 +37,8 @@ ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
 AI_MODEL = os.getenv("AI_MODEL", "claude-haiku-5-5")
 AI_PER_USER_DAY = int(os.getenv("AI_PER_USER_DAY", "20"))
 AI_TOTAL_DAY = int(os.getenv("AI_TOTAL_DAY", "300"))
+JOURNAL_URL = os.getenv("JOURNAL_URL", "").rstrip("/")   # empty (or no token) = the Journal panel is off
+JOURNAL_STATUS_TOKEN = os.getenv("JOURNAL_STATUS_TOKEN", "")
 NEIGHBORLY_URL = os.getenv("NEIGHBORLY_URL", "").rstrip("/")   # empty = the Neighborly panel and reminder are off
 ADMIN_EMAILS = {e.strip().lower() for e in os.getenv("ADMIN_EMAILS", "").split(",") if e.strip()}
 MAIL_FROM = os.getenv("MAIL_FROM", "Collect & Crawl <login@collectandcrawl.cloud>")
@@ -1500,6 +1502,14 @@ def _neighborly_loop() -> None:
         except Exception as e:
             log.error("neighborly check failed: %s", type(e).__name__)
         time.sleep(3600)
+
+
+@app.get("/api/admin/journal")
+def admin_journal(req: Request, resp: Response):
+    require_admin(req, resp)
+    if not (JOURNAL_URL and JOURNAL_STATUS_TOKEN):
+        return {"configured": False}
+    return {"configured": True, "url": JOURNAL_URL, **journal.fetch_summary(JOURNAL_URL, JOURNAL_STATUS_TOKEN)}
 
 
 @app.get("/api/admin/neighborly")
