@@ -527,3 +527,10 @@ def test_feedback_accepts_connected_sites_but_not_strangers():
             assert d.execute("SELECT COUNT(*) FROM feedback WHERE source='neighborly.help'").fetchone()[0] == 1
         pre = c.options("/api/feedback", headers={"Origin": "https://neighborly.help", "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "content-type"})
         assert pre.headers.get("access-control-allow-origin") == "https://neighborly.help"
+
+
+def test_volunteering_back_link_only_trusts_our_own_sites():
+    page = open("volunteering.html").read()
+    assert 'id="back"' in page and "SITE_BACK" in page and "hasOwnProperty" in page
+    assert "https://neighborly.help/log" in page and "from=" not in page.replace("?from=", "")      # it reads ?from= but never copies it into a link
+    assert "location.href = from" not in page and "href = from" not in page

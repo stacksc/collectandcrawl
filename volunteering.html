@@ -13,13 +13,18 @@ button{background:#fbbf24;color:#1a1005;border:0;border-radius:10px;padding:10px
 <div id="body"><p class="muted" id="msg">Loading&hellip;</p></div>
 <script>
 (function () {
-  // Back goes to the page that sent you here (same site only), otherwise home.
+  // Back goes to the page that sent you here: a connected site named in ?from= (only our own sites, never an arbitrary address),
+  // or another page on this site, otherwise home.
   try {
-    var r = document.referrer && new URL(document.referrer);
-    if (r && r.origin === location.origin && r.pathname !== location.pathname) {
-      var names = { "/": "Home", "/collection.html": "My collection", "/trip": "Plan a trip", "/record": "Record a trip", "/admin": "Admin" };
-      var b = document.getElementById("back"); b.href = r.pathname + r.search;
-      b.textContent = "\u2190 " + (names[r.pathname] || "Back");
+    var b = document.getElementById("back"), SITE_BACK = { "neighborly.help": ["Neighborly", "https://neighborly.help/log"] };
+    var from = new URLSearchParams(location.search).get("from"), sb = from && Object.prototype.hasOwnProperty.call(SITE_BACK, from.toLowerCase()) && SITE_BACK[from.toLowerCase()];
+    if (sb) { b.href = sb[1]; b.textContent = "\u2190 Back to " + sb[0]; }
+    else {
+      var r = document.referrer && new URL(document.referrer);
+      if (r && r.origin === location.origin && r.pathname !== location.pathname) {
+        var names = { "/": "Home", "/collection.html": "My collection", "/trip": "Plan a trip", "/record": "Record a trip", "/admin": "Admin" };
+        b.href = r.pathname + r.search; b.textContent = "\u2190 " + (names[r.pathname] || "Back");
+      }
     }
   } catch (e) {}
 })();
