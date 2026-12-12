@@ -32,6 +32,10 @@ from . import journal, neighborly
 ROOT = Path(__file__).resolve().parent.parent
 DB_PATH = Path(os.getenv("HUB_DB", "/data/hub.db"))
 SITE_URL = os.getenv("SITE_URL", "https://collectandcrawl.cloud").rstrip("/")
+# A second address for Neighborly's sign-in (for example account.neighborly.help). Only these exact hosts are trusted, so a forged Host header can never change an email link.
+ALIAS_HOSTS = {h.strip().lower() for h in os.getenv("ALIAS_HOSTS", "account.neighborly.help").split(",") if h.strip()}
+ALIAS_SITE = "neighborly.help"
+ALIAS_PATHS = {"/", "/connect", "/auth/verify", "/api/auth/request", "/api/auth/verify", "/api/me", "/api/connect", "/api/auth/logout", "/favicon.svg", "/icon-192.png"}
 RESEND_API_KEY = os.getenv("RESEND_API_KEY", "")
 ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
 AI_MODEL = os.getenv("AI_MODEL", "claude-haiku-5-5")
@@ -62,6 +66,12 @@ async def security_headers(request: Request, call_next):
     host = (request.headers.get("host") or "").split(":")[0].lower()
     if host.startswith("www.") and host[4:] == RP_ID:  # passkeys are bound to one origin: always use the bare domain
         return RedirectResponse(SITE_URL + request.url.path + ("?" + request.url.query if request.url.query else ""), status_code=308)
+    if host in ALIAS_HOSTS:                            # the Neighborly sign-in address serves the sign-in pages and nothing else
+        path = request.url.path
+        if path == "/":
+            return RedirectResponse(f"https://{ALIAS_SITE}/", status_code=302)
+        if path not in ALIAS_PATHS:
+            return PlainTextResponse("Not found", status_code=404)
     resp = await call_next(request)
     resp.headers.setdefault("X-Content-Type-Options", "nosniff")
     resp.headers.setdefault("X-Frame-Options", "DENY")
@@ -167,12 +177,12 @@ def client_ip(req: Request) -> str:
 
 
 # ───────────── mail ─────────────
-def send_login_email(email: str, link: str) -> None:
+def send_login_email(email: str, link: str, neighborly: bool = False) -> None:
     if not RESEND_API_KEY:
         log.warning("MAIL NOT CONFIGURED; login link for %s: %s", email, link)  # dev only
         return
-    body = json.dumps({"from": MAIL_FROM, "to": [email], "subject": "Your Collect & Crawl sign-in link",
-                       "text": f"Open this link to sign in (it works once and expires in 15 minutes):\n\n{link}\n\nIf you didn't ask for this, ignore this email."}).encode()
+    body = json.dumps({"from": MAIL_FROM, "to": [email], "subject": "Your Neighborly sign-in link" if neighborly else "Your Collect & Crawl sign-in link",
+                       "text": (("Neighborly uses a Collect & Crawl account to keep your saved groups and volunteer shifts on your devices.\n\n" if neighborly else "") + f"Open this link to sign in (it works once and expires in 15 minutes):\n\n{link}\n\nIf you didn't ask for this, ignore this email.")}).encode()
     req = urllib.request.Request("https://api.resend.com/emails", data=body, method="POST",
                                  headers={"Authorization": f"Bearer {RESEND_API_KEY}", "Content-Type": "application/json", "User-Agent": "collectandcrawl/1.0"})
     try:
@@ -194,6 +204,19 @@ def valid_email(e: str) -> bool:
     return 3 <= len(e) <= 254 and "@" in e and " " not in e and e.rsplit("@", 1)[1].count(".") >= 1 and not e.startswith("@")
 
 
+def host_of(req: Request) -> str:
+    return (req.headers.get("host") or "").split(":")[0].lower()
+
+
+def is_alias(req: Request) -> bool:
+    return host_of(req) in ALIAS_HOSTS
+
+
+def base_url(req: Request) -> str:
+    """The address this request came in on, but only for hosts we list. Anything else gets the main address."""
+    return f"https://{host_of(req)}" if is_alias(req) else SITE_URL
+
+
 def same_origin(req: Request, sites: bool = False) -> None:
     """Reject cross-site browser requests that change state. sites=True also accepts our own connected sites (for forms with no sign-in)."""
     if req.headers.get("authorization"):
@@ -201,12 +224,13 @@ def same_origin(req: Request, sites: bool = False) -> None:
     origin = req.headers.get("origin")
     if sites and origin and origin.rstrip("/").removeprefix("https://").removeprefix("www.") in SITES:
         return
-    if origin and origin.rstrip("/") != SITE_URL and not origin.startswith("http://localhost") and not origin.startswith("http://testserver"):
+    if origin and origin.rstrip("/") != base_url(req) and not origin.startswith("http://localhost") and not origin.startswith("http://testserver"):
         raise HTTPException(403, "Bad origin")
 
 
-def set_session_cookie(resp: Response, tok: str, ttl: int, remember: bool) -> None:
-    resp.set_cookie(COOKIE, tok, max_age=ttl if remember else None, httponly=True, secure=SITE_URL.startswith("https"), samesite="lax", path="/")
+def set_session_cookie(resp: Response, tok: str, ttl: int, remember: bool, secure: bool = False) -> None:
+    # no Domain attribute: the cookie belongs to the one address that set it
+    resp.set_cookie(COOKIE, tok, max_age=ttl if remember else None, httponly=True, secure=secure or SITE_URL.startswith("https"), samesite="lax", path="/")
 
 
 # What a site's connection token may touch. Anything else (account, photos, passkeys, sign-out, connecting more sites) needs a real sign-in.
@@ -282,14 +306,20 @@ def auth_request(body: EmailIn, req: Request):
     tok = secrets.token_urlsafe(32)
     with db() as c:
         c.execute("INSERT INTO links(token_hash,email,expires,remember) VALUES(?,?,?,?)", (h(tok), email, now() + LINK_TTL, int(body.remember)))
-    send_login_email(email, f"{SITE_URL}/auth/verify?token={tok}")
+    send_login_email(email, f"{base_url(req)}/auth/verify?token={tok}", neighborly=is_alias(req))
     return {"ok": True}
 
 
 @app.get("/auth/verify", response_class=HTMLResponse)
-def verify_page(token: str = ""):
+def verify_page(req: Request, token: str = ""):
     """Landing page for the emailed link. A button (not the GET itself) consumes the token, so mail scanners that pre-open links can't burn it."""
     safe = "".join(ch for ch in token if ch.isalnum() or ch in "-_")[:80]
+    if is_alias(req):
+        return HTMLResponse(f"""<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><meta name=robots content=noindex><title>Sign in | Neighborly</title>
+<body style="font-family:system-ui,sans-serif;background:#faf8f3;color:#14262a;display:grid;place-items:center;min-height:100vh;margin:0"><form method=post action="/api/auth/verify" style="text-align:center;max-width:380px;padding:20px">
+<h1 style="margin:0 0 8px;color:#0f5c5c">Neighborly</h1><p style="color:#546468;line-height:1.5">Tap to finish signing in on this device.</p><input type=hidden name=token value="{safe}">
+<button style="background:#0f5c5c;color:#fff;border:0;border-radius:12px;padding:13px 24px;font-weight:700;font-size:16px;cursor:pointer;min-height:48px">Sign in</button>
+<p style="color:#546468;font-size:14px;margin-top:18px">Neighborly accounts are run by Collect &amp; Crawl.</p></form>""", headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
     return HTMLResponse(f"""<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><meta name=robots content=noindex>
 <title>Sign in | Collect &amp; Crawl</title><style>html{{background:#0b0f17}}</style><body style="font-family:system-ui;background:#0b0f17;color:#f4f4f5;display:grid;place-items:center;min-height:100vh;margin:0">
 <form method=post action="/api/auth/verify" style="text-align:center;max-width:340px;padding:20px"><h1 style="margin:0 0 8px">Collect <span style="color:#fbbf24">&amp;</span> Crawl</h1>
@@ -314,8 +344,8 @@ async def verify(req: Request):
         sess = secrets.token_urlsafe(32)
         ttl = SESSION_TTL if row["remember"] else SHORT_TTL
         c.execute("INSERT INTO sessions(token_hash,user_id,expires,ttl) VALUES(?,?,?,?)", (h(sess), uid, now() + ttl, ttl))
-    resp = RedirectResponse("/collection.html?signedin=1", status_code=303)
-    set_session_cookie(resp, sess, ttl, bool(row["remember"]))
+    resp = RedirectResponse(f"/connect?site={ALIAS_SITE}" if is_alias(req) else "/collection.html?signedin=1", status_code=303)
+    set_session_cookie(resp, sess, ttl, bool(row["remember"]), secure=is_alias(req))
     return resp
 
 
@@ -375,6 +405,8 @@ def connect(body: ConnectIn, req: Request):
     site = body.site.lower().removeprefix("www.")
     if site not in SITES:
         raise HTTPException(400, "Unknown site")
+    if is_alias(req) and site != ALIAS_SITE:
+        raise HTTPException(403, "This address only connects Neighborly.")
     tok = secrets.token_urlsafe(32)
     with db() as c:
         c.execute("DELETE FROM api_tokens WHERE user_id=? AND site=?", (u["id"], site))  # one live token per site
@@ -1604,6 +1636,8 @@ def sitemap():
 @app.get("/{path:path}", include_in_schema=False)
 def static(path: str, req: Request):
     f = PAGES.get(path.strip("/"))
+    if is_alias(req) and path.strip("/") == "connect":
+        return FileResponse(ROOT / "neighborly-connect.html", media_type=None, headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
     if f == "admin.html":
         try:
             require_admin(req)  # the page itself is only served to the admin; everyone else sees a plain 404

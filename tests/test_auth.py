@@ -541,3 +541,66 @@ def test_my_volunteering_is_not_in_the_main_navigation():
     top = open("collection.html").read().split('<nav class="tnav"')[1].split("</nav>")[0]
     assert "volunteering" not in top.lower()                                                    # not in the top menu either
     assert "View on the hub" in open("collection.html").read()                                  # reachable from Linked crawlers
+
+
+# ---- Neighborly's own sign-in address (account.neighborly.help) ----
+AL = {"host": "account.neighborly.help"}
+
+
+def test_alias_serves_only_the_neighborly_sign_in_pages():
+    with TestClient(main.app, base_url="https://account.neighborly.help") as c:
+        page = c.get("/connect?site=neighborly.help")
+        assert page.status_code == 200 and "Neighborly" in page.text and "Collect &amp; Crawl" in page.text     # branded, and says who runs it
+        assert "collectandcrawl.cloud" not in page.text and "Connect a crawler" not in page.text
+        for path in ["/admin", "/collection.html", "/volunteering", "/api/stars", "/api/visits", "/api/passkeys", "/api/account", "/api/digest", "/privacy", "/trip"]:
+            assert c.get(path).status_code == 404, path
+        r = c.get("/", follow_redirects=False)
+        assert r.status_code == 302 and r.headers["location"] == "https://neighborly.help/"
+    with TestClient(main.app) as c:
+        assert "Connect a crawler" in c.get("/connect").text                                                       # the main address is unchanged
+
+
+def test_alias_sign_in_uses_its_own_address_everywhere(caplog):
+    with TestClient(main.app, base_url="https://account.neighborly.help") as c:
+        with caplog.at_level(logging.WARNING, logger="hub"):
+            assert c.post("/api/auth/request", json={"email": "al1@x.co"}, headers={"origin": "https://account.neighborly.help"}).status_code == 200
+        link = re.findall(r"(https://[^\s]+/auth/verify\?token=[\w-]+)", caplog.text)[-1]
+        assert link.startswith("https://account.neighborly.help/auth/verify?token=")                              # the emailed link stays on the new address
+        tok = link.split("token=")[1]
+        v = c.get("/auth/verify?token=" + tok)
+        assert "Neighborly" in v.text and "Neighborly accounts are run by Collect" in v.text
+        r = c.post("/api/auth/verify", data={"token": tok}, follow_redirects=False)
+        assert r.status_code == 303 and r.headers["location"] == "/connect?site=neighborly.help"
+        cookie = r.headers["set-cookie"].lower()
+        assert "domain=" not in cookie and "httponly" in cookie and "secure" in cookie                              # host-only: not shared with collectandcrawl.cloud
+        assert c.get("/api/me").json()["email"] == "al1@x.co"
+        j = c.post("/api/connect", json={"site": "neighborly.help"}, headers={"origin": "https://account.neighborly.help"}).json()
+        assert j["return_to"].startswith("https://neighborly.help/#cc_token=")
+        assert c.post("/api/connect", json={"site": "cardcrawl.cloud"}, headers={"origin": "https://account.neighborly.help"}).status_code == 403   # only Neighborly from here
+
+
+def test_alias_rejects_other_origins_and_a_forged_host_cannot_change_links(caplog):
+    with TestClient(main.app, base_url="https://account.neighborly.help") as c:
+        assert c.post("/api/auth/request", json={"email": "al2@x.co"}, headers={"origin": "https://evil.example"}).status_code == 403
+        assert c.post("/api/auth/request", json={"email": "al2@x.co"}, headers={"origin": "https://collectandcrawl.cloud"}).status_code == 403
+    with TestClient(main.app, base_url="https://evil.example") as c:
+        with caplog.at_level(logging.WARNING, logger="hub"):
+            c.post("/api/auth/request", json={"email": "al3@x.co"}, headers={"origin": main.SITE_URL})
+        link = re.findall(r"(https?://[^\s]+/auth/verify\?token=[\w-]+)", caplog.text)[-1]
+        assert link.startswith(main.SITE_URL + "/auth/verify")                                                      # an unlisted Host never reaches an email link
+
+
+def test_main_address_sign_in_is_unchanged(caplog):
+    with TestClient(main.app) as c:
+        with caplog.at_level(logging.WARNING, logger="hub"):
+            c.post("/api/auth/request", json={"email": "al4@x.co"})
+        tok = re.findall(r"token=([\w-]+)", caplog.text)[-1]
+        r = c.post("/api/auth/verify", data={"token": tok}, follow_redirects=False)
+        assert r.status_code == 303 and r.headers["location"] == "/collection.html?signedin=1"
+        assert c.post("/api/connect", json={"site": "cardcrawl.cloud"}).status_code == 200
+
+
+def test_admin_page_has_no_volunteering_tab():
+    page = open("admin.html").read()
+    assert "tab-journal" not in page and "p-journal" not in page and "journalPanel" not in page and "Volunteering" not in page
+    assert "tab-neighborly" in page                                                 # the Neighborly data tab stays

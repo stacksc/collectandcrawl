@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<title>Connect your account | Neighborly</title>
+<style>
+:root{--teal:#0f5c5c;--teal2:#0b4747;--ink:#14262a;--muted:#546468;--line:#e2ddd0;--line2:#c9c3b3;--bg:#faf8f3}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh;display:grid;place-items:center;padding:20px}
+main{width:100%;max-width:440px}.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:24px;color:var(--teal);margin-bottom:14px}
+.brand svg{width:34px;height:34px}.card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:22px 22px 20px;box-shadow:0 10px 30px #14262a14}
+h1{font-size:23px;line-height:1.25;margin:0 0 8px}p{margin:0 0 12px;color:var(--muted)}label{display:block;font-weight:600;font-size:14px;margin:14px 0 4px;color:var(--ink)}
+input{width:100%;min-height:48px;padding:0 14px;font:inherit;font-size:17px;font-weight:500;color:var(--ink);background:#fff;border:1.5px solid var(--line2);border-radius:12px}
+input:hover{border-color:#9aa6a6}input:focus{outline:none;border-color:var(--teal);box-shadow:0 0 0 4px #0f5c5c1f}
+button{min-height:48px;padding:0 22px;font:inherit;font-weight:700;font-size:16px;border-radius:12px;border:1.5px solid var(--teal);background:var(--teal);color:#fff;cursor:pointer;margin-top:16px}
+button:hover{background:var(--teal2);border-color:var(--teal2)}button:disabled{opacity:.6;cursor:wait}button.alt{background:#fff;color:var(--teal)}button.alt:hover{background:#edf4f2}
+a{color:var(--teal)}:focus-visible{outline:3px solid #e0a526;outline-offset:2px}.small{font-size:14px}.err{color:#8f1d1d}.row{display:flex;gap:10px;flex-wrap:wrap}
+</style></head>
+<body><main>
+<div class="brand"><svg viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect width="64" height="64" rx="15" fill="#0f5c5c"/><path d="M32 11 L53.5 28.6 V50 a4 4 0 0 1-4 4 H14.5 a4 4 0 0 1-4-4 V28.6 Z" fill="#fff"/><path d="M32 46 C22 39 20 34 20 31 a6 6 0 0 1 12-1 a6 6 0 0 1 12 1 c0 3-2 8-12 15z" fill="#0f5c5c"/></svg>Neighborly</div>
+<div class="card" aria-live="polite" id="card">
+  <h1 id="h">Keep your log on every device</h1>
+  <p id="msg">Connect a free account to keep your saved groups and volunteer shifts on all your devices. It is optional: your log works without it.</p>
+  <div id="act"></div>
+  <p class="small" style="margin-top:16px">Neighborly accounts are run by Collect &amp; Crawl. We send no marketing. Help visits you log for yourself are never sent to your account.</p>
+  <p class="small"><a href="https://neighborly.help/log">No thanks, back to Neighborly</a></p>
+</div>
+</main>
+<script>
+(function () {
+  var SITE = "neighborly.help", h = document.getElementById("h"), m = document.getElementById("msg"), a = document.getElementById("act");
+  function el(t, c, x) { var e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; }
+  function post(url, body) { return fetch(url, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) }); }
+  function form() {
+    a.textContent = "";
+    var f = el("form"), l = el("label", null, "Your email"), i = el("input"); l.htmlFor = i.id = "em"; i.type = "email"; i.required = true; i.autocomplete = "email"; i.maxLength = 160; i.placeholder = "you@example.com";
+    var b = el("button", null, "Email me a sign-in link"), s = el("p", "small"); s.setAttribute("role", "status");
+    f.appendChild(l); f.appendChild(i); f.appendChild(b); f.appendChild(s); a.appendChild(f);
+    f.onsubmit = function (e) {
+      e.preventDefault(); b.disabled = true; s.className = "small"; s.textContent = "Sending…";
+      post("/api/auth/request", { email: i.value.trim(), remember: true }).then(function (r) {
+        if (r.status === 429) throw new Error("Too many tries. Please wait a little and try again.");
+        if (!r.ok) throw new Error("Enter a valid email address.");
+        h.textContent = "Check your email"; m.textContent = "We sent a sign-in link to " + i.value.trim() + ". It works once and expires in 15 minutes. Open it on this device to finish.";
+        a.textContent = ""; var again = el("button", "alt", "Use a different email"); again.type = "button"; again.onclick = function () { h.textContent = "Keep your log on every device"; m.textContent = "Connect a free account to keep your saved groups and volunteer shifts on all your devices. It is optional: your log works without it."; form(); }; a.appendChild(again);
+      }).catch(function (x) { b.disabled = false; s.className = "small err"; s.textContent = x.message || "Could not send. Please try again."; });
+    };
+  }
+  function connect(email) {
+    h.textContent = "Connect Neighborly"; m.textContent = "Signed in as " + email + ". Connect Neighborly so it can keep your saved groups and volunteer shifts on your account?";
+    a.textContent = ""; var row = el("div", "row"), go = el("button", null, "Connect Neighborly"), out = el("button", "alt", "Not you? Sign out"), s = el("p", "small err"); s.setAttribute("role", "status");
+    go.type = out.type = "button"; row.appendChild(go); row.appendChild(out); a.appendChild(row); a.appendChild(s);
+    go.onclick = function () {
+      go.disabled = true; post("/api/connect", { site: SITE }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (j) { location.href = j.return_to; })
+        .catch(function () { go.disabled = false; s.textContent = "Could not connect. Please try again."; });
+    };
+    out.onclick = function () { post("/api/auth/logout").then(function () { h.textContent = "Keep your log on every device"; m.textContent = "Connect a free account to keep your saved groups and volunteer shifts on all your devices. It is optional: your log works without it."; form(); }); };
+  }
+  fetch("/api/me", { credentials: "same-origin" }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (u) { connect(u.email); }).catch(form);
+})();
+</script>
+</body></html>
