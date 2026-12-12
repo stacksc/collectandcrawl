@@ -850,7 +850,8 @@ async def identify(req: Request, resp: Response):
 
 # ───────────── visitor counts reported by the crawler sites (daily totals only; no IPs or ids ever reach the hub) ─────────────
 HIT_KEY = os.getenv("HIT_KEY", "")
-HIT_SITES = {"collectandcrawl", "cardcrawl", "recordcrawl", "bladecrawl", "coincrawl", "comiccrawl", "hauntings"}
+HIT_KEY_NEIGHBORLY = os.getenv("HIT_KEY_NEIGHBORLY", "")
+HIT_SITES = {"neighborly", "collectandcrawl", "cardcrawl", "recordcrawl", "bladecrawl", "coincrawl", "comiccrawl", "hauntings"}
 
 
 class HitsIn(BaseModel):
@@ -880,7 +881,9 @@ def _store_hits(site: str, day: str, views: int, uniques: int, dims: dict | None
 @app.post("/api/hits", include_in_schema=False)
 def post_hits(body: HitsIn, req: Request):
     import hmac
-    if not HIT_KEY or not hmac.compare_digest(req.headers.get("x-hit-key", ""), HIT_KEY):
+    # Neighborly reports with its own key, which can write only its own counts; the shared key cannot write them.
+    key = HIT_KEY_NEIGHBORLY if body.site == "neighborly" else HIT_KEY
+    if not key or not hmac.compare_digest(req.headers.get("x-hit-key", ""), key):
         raise HTTPException(403, "No")
     if body.site not in HIT_SITES:
         raise HTTPException(400, "Unknown site")

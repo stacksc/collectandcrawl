@@ -604,3 +604,17 @@ def test_admin_page_has_no_volunteering_tab():
     page = open("admin.html").read()
     assert "tab-journal" not in page and "p-journal" not in page and "journalPanel" not in page and "Volunteering" not in page
     assert "tab-neighborly" in page                                                 # the Neighborly data tab stays
+
+
+def test_neighborly_hits_use_their_own_key(monkeypatch):
+    from api import main as m
+    client = TestClient(m.app)
+    monkeypatch.setattr(m, "HIT_KEY", "k" * 20)
+    monkeypatch.setattr(m, "HIT_KEY_NEIGHBORLY", "n" * 20)
+    nb = {"site": "neighborly", "day": "2026-12-06", "views": 4, "uniques": 2, "dims": {"device": {"mobile": 4}}}
+    assert client.post("/api/hits", json=nb, headers={"x-hit-key": "k" * 20}).status_code == 403  # the shared key cannot write Neighborly
+    assert client.post("/api/hits", json=nb, headers={"x-hit-key": "n" * 20}).status_code == 200
+    other = {**nb, "site": "cardcrawl"}
+    assert client.post("/api/hits", json=other, headers={"x-hit-key": "n" * 20}).status_code == 403  # and its key writes nothing else
+    monkeypatch.setattr(m, "HIT_KEY_NEIGHBORLY", "")
+    assert client.post("/api/hits", json=nb, headers={"x-hit-key": ""}).status_code == 403
