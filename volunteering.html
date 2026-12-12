@@ -8,9 +8,22 @@ main{max-width:760px;margin:0 auto;padding:24px 16px 60px}h1{margin:0 0 4px;font
 .list{display:grid;gap:10px;list-style:none;padding:0;margin:0}.row b{display:block}.row small{color:#a1a1aa}.top{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:12px}
 button{background:#fbbf24;color:#1a1005;border:0;border-radius:10px;padding:10px 18px;font-weight:700;font-size:15px;cursor:pointer}:focus-visible{outline:3px solid #fbbf24;outline-offset:2px}
 </style></head><body><main>
-<div class="top"><a href="/collection.html">&larr; My collection</a></div>
+<div class="top"><a id="back" href="/">&larr; Home</a></div>
 <h1>My volunteering</h1><p class="muted">Groups you saved and shifts you logged on Neighborly. Only you can see this. It is kept separate from your collection.</p>
 <div id="body"><p class="muted" id="msg">Loading&hellip;</p></div>
+<script>
+(function () {
+  // Back goes to the page that sent you here (same site only), otherwise home.
+  try {
+    var r = document.referrer && new URL(document.referrer);
+    if (r && r.origin === location.origin && r.pathname !== location.pathname) {
+      var names = { "/": "Home", "/collection.html": "My collection", "/trip": "Plan a trip", "/record": "Record a trip", "/admin": "Admin" };
+      var b = document.getElementById("back"); b.href = r.pathname + r.search;
+      b.textContent = "\u2190 " + (names[r.pathname] || "Back");
+    }
+  } catch (e) {}
+})();
+</script>
 <script>
 (function () {
   function el(t, c, x) { var e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; }
