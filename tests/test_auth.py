@@ -627,12 +627,15 @@ def test_neighborly_plans_and_gifts_sync_without_photos(caplog):
             plan = {"orgId": "second-harvest", "org": "Second Harvest", "day": "2027-01-10", "time": "09:00", "hours": 2, "note": ""}
             gift = {"day": "2026-12-01", "org": "Food bank", "kind": "money", "amount": 25, "note": "", "photos": ["abc123"]}
             assert f.put("/api/nlog/plan/p1", json={"data": plan}, headers=nb).status_code == 200
+            shift = {"day": "2026-12-03", "org": "Food bank", "hours": 3, "what": "", "notes": "n" * 1500}
+            assert f.put("/api/nlog/shift/s1", json={"data": shift}, headers=nb).status_code == 200
+            assert f.get("/api/nlog", headers=nb).json()["shifts"][0]["hours"] == 3
             assert f.put("/api/nlog/gift/g1", json={"data": gift}, headers=nb).status_code == 200
             got = f.get("/api/nlog", headers=nb).json()
             assert got["plans"][0]["id"] == "p1" and got["gifts"][0]["amount"] == 25
             assert "photos" not in got["gifts"][0]                                # receipt photos never leave the device
             assert f.put("/api/nlog/visit/v1", json={"data": plan}, headers=nb).status_code == 400   # help visits are not a kind
-            assert f.put("/api/nlog/gift/big", json={"data": {"note": "x" * 3000}}, headers=nb).status_code == 413
+            assert f.put("/api/nlog/gift/big", json={"data": {"note": "x" * 5000}}, headers=nb).status_code == 413
             assert f.get("/api/nlog", headers=cc).status_code == 403              # other crawler tokens cannot read it
             assert f.delete("/api/nlog/plan/p1", headers=nb).status_code == 200
             after = f.get("/api/nlog", headers=nb).json()

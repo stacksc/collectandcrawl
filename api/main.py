@@ -594,10 +594,10 @@ def del_visit(key: str, req: Request, resp: Response):
     return {"ok": True}
 
 
-# ───────────── Neighborly log: scheduled shifts (plans) and gifts, kept so another device can show them ─────────────
+# ───────────── Neighborly log: shifts, scheduled shifts (plans) and gifts, kept so another device can show them ─────────────
 # Receipt photos are never sent. Help visits are never sent. Only Neighborly's token (or a signed-in session) reaches these.
-NLOG_KINDS = {"plan": 500, "gift": 3000}
-NLOG_MAX_BYTES = 2000
+NLOG_KINDS = {"plan": 500, "gift": 3000, "shift": 3000}
+NLOG_MAX_BYTES = 4000
 
 
 class NLogIn(BaseModel):
@@ -607,7 +607,7 @@ class NLogIn(BaseModel):
 @app.get("/api/nlog")
 def get_nlog(req: Request, resp: Response):
     u = current_user(req, resp)
-    out = {"plans": [], "gifts": [], "gone": []}            # gone: ids deleted on some device, so the others drop them too
+    out = {"plans": [], "gifts": [], "shifts": [], "gone": []}            # gone: ids deleted on some device, so the others drop them too
     with db() as c:
         for r in c.execute("SELECT kind, id, data, deleted FROM nlog WHERE user_id=?", (u["id"],)):
             if r["deleted"]:
