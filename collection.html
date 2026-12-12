@@ -568,7 +568,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
         i.photos.forEach(function (p) { delPhoto(p).catch(function () {}); delete urlCache[p]; });
         items = items.filter(function (x) { return x.id !== i.id; }); save(); render(); }); };
       if (i.status === "want") { var fb = el("button", null, "Found it"); fb.style.cssText = "padding:6px 10px;margin-right:6px"; fb.onclick = function () { foundIt(i); }; act.appendChild(fb); }
-      var ca = el("button", "cmp", "Prices \u25be"); ca.type = "button"; ca.style.cssText = "margin:0 8px 0 0;font-size:14px"; ca.title = "Look up what this sold for"; ca.onclick = function (e) { e.stopPropagation(); priceMenu(ca, { value: i.value, priced: i.priced, sigx: i.sigx, signers: i.signers, name: i.name, detail: i.detail, cond: i.cond, notes: i.notes, cat: i.cat, signed: i.signed, apply: function (v, note, meta) { var was = i.value; i.value = v; i.notes = ((i.notes ? i.notes + "; " : "") + note + (was != null ? " (was $" + was + ")" : "")).slice(0, 400); if (meta) { i.priced = meta; delete i.pnf; } save(); render(); }, miss: function () { i.pnf = stamp(); save(); } }); };
+      var ca = el("button", "cmp", "Prices \u25be"); ca.type = "button"; ca.style.cssText = "margin:0 8px 0 0;font-size:14px"; ca.title = "Look up what this sold for"; ca.onclick = function (e) { e.stopPropagation(); priceMenu(ca, { value: i.value, priced: i.priced, sigx: i.sigx, signers: i.signers, name: i.name, detail: i.detail, cond: i.cond, notes: i.notes, cat: i.cat, signed: i.signed, apply: function (v, note, meta) { var was = i.value; i.value = v; i.notes = addNote(i.notes, note + (was != null ? " (was $" + was + ")" : "")); if (meta) { i.priced = meta; delete i.pnf; } save(); render(); }, miss: function () { i.pnf = stamp(); save(); } }); };
       act.appendChild(ca); act.appendChild(eb); act.appendChild(dl); tr.appendChild(act);
       body.appendChild(tr);
     });
@@ -623,6 +623,20 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
     var m = it.sigx >= 1 ? Number(it.sigx) : sigxDef, n = it.signers > 1 ? Math.min(10, Math.floor(it.signers)) : 1, tot = m * (1 + 0.5 * (n - 1));
     return { m: m, n: n, total: Math.round(tot * 100) / 100 };
   }
+  /* keep one auto-value line in the notes (a new lookup replaces the old one) and never cut the newest text */
+  function addNote(old, add) { var keep = String(old || "").split("; ").filter(function (x) { return x && !/^(Auto value|Re-priced) /.test(x) && !/^Value \$[\d.,]+ \(/.test(x); }); keep.push(add); var t = keep.join("; "); return t.length > 400 ? t.slice(t.length - 400) : t; }
+  function plainOf(it) {
+    if (it.priced && it.priced.p > 0) return it.priced.p;
+    var m = String(it.notes || "").match(/plain \$([\d,]+(?:\.\d+)?)/g); if (!m) return null;
+    var v = parseFloat(m[m.length - 1].replace(/[^\d.]/g, "")); return v > 0 ? v : null;
+  }
+  /* re-work a looked-up card's value from its stored plain price with the current multiple; no new lookup */
+  function repriceItem(it) {
+    var pl = plainOf(it); if (!it.priced || pl == null || !isSigned(it)) return false;
+    var g = sigMult(it), v = Math.round(pl * g.total * 100) / 100; if (v === it.value) return false;
+    var was = it.value; it.value = v; it.priced = { d: it.priced.d, s: it.priced.s, v: v, p: pl };
+    it.notes = addNote(it.notes, "Re-priced $" + v.toFixed(2) + ": plain $" + pl.toFixed(2) + " " + sigTxt(g) + (was != null ? " (was $" + was + ")" : "")); return true;
+  }
   function sigTxt(g) { return "\u00d7" + g.total + " for signed" + (g.n > 1 ? " (" + g.m + "\u00d7 with " + g.n + " signers)" : ""); }
   function pickPrice(cond, prices) {
     var c = cond || "", by = {}; prices.forEach(function (x) { by[x.label] = x; });
@@ -642,7 +656,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
       if (!r.found || !r.prices || !r.prices.length) return { found: false, message: r.message || "No matching card." };
       var pk = pickPrice(it.cond, r.prices), sg = isSigned(it), g = sigMult(it), v = sg ? Math.round(pk.value * g.total * 100) / 100 : pk.value;
       return { found: true, value: v, plain: pk.value, sigtxt: sg ? sigTxt(g) : "", label: pk.label, signed: sg, match: r.match, set: r.set, source: r.source, date: r.date,
-        meta: { d: stamp(), s: r.source, v: v }, note: "Auto value $" + v.toFixed(2) + " from " + r.source + " " + r.date + ": " + pk.label + " plain $" + pk.value.toFixed(2) + (sg ? " " + sigTxt(g) : "") };
+        meta: { d: stamp(), s: r.source, v: v, p: pk.value }, note: "Auto value $" + v.toFixed(2) + " from " + r.source + " " + r.date + ": " + pk.label + " plain $" + pk.value.toFixed(2) + (sg ? " " + sigTxt(g) : "") };
     });
   }
   function autoPrice(it, go) {
@@ -656,7 +670,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
   }
   document.addEventListener("click", function (e) { if (pm && !pm.contains(e.target)) closePm(); });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") closePm(); });
-  $("comps").onclick = function (e) { e.stopPropagation(); priceMenu(this, { sigx: num($("sigx").value) || undefined, signers: parseInt($("signers").value, 10) || undefined, value: num($("value").value), name: $("name").value, detail: $("detail").value, cond: $("cond").value, notes: $("notes").value, signed: $("signed").value === "yes" ? true : $("signed").value === "no" ? false : undefined, apply: function (v, note) { $("value").value = v; var n = $("notes"); n.value = ((n.value ? n.value + "; " : "") + note).slice(0, 400); flash("Value filled in. Press save to keep it."); } }); };
+  $("comps").onclick = function (e) { e.stopPropagation(); priceMenu(this, { sigx: num($("sigx").value) || undefined, signers: parseInt($("signers").value, 10) || undefined, value: num($("value").value), name: $("name").value, detail: $("detail").value, cond: $("cond").value, notes: $("notes").value, signed: $("signed").value === "yes" ? true : $("signed").value === "no" ? false : undefined, apply: function (v, note) { $("value").value = v; var n = $("notes"); n.value = addNote(n.value, note); flash("Value filled in. Press save to keep it."); } }); };
 
   /* ---------- bird's-eye view: the same inventory, grouped by category as photo containers ---------- */
   var bevOn = false, bevShut = {};
@@ -710,7 +724,13 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
     if (sgrow) return; var tbl = $("rows").parentNode;
     sgrow = el("div"); sgrow.id = "sgrow"; sgrow.style.cssText = "display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 10px;font-size:14px;color:#d4d4dc";
     var inp = el("input"); inp.type = "number"; inp.min = "1"; inp.max = "100"; inp.step = "0.1"; inp.value = String(sigxDef); inp.setAttribute("aria-label", "Default signed value multiple"); inp.style.cssText = "width:76px;min-height:36px";
-    inp.onchange = function () { var v = parseFloat(inp.value); if (!(v >= 1 && v <= 100)) { inp.value = String(sigxDef); return; } sigxDef = Math.round(v * 10) / 10; inp.value = String(sigxDef); try { localStorage.setItem(SIGX_KEY, String(sigxDef)); } catch (e) {} flash("Signed cards will be priced at " + sigxDef + "\u00d7 the plain card."); };
+    inp.onchange = function () { var v = parseFloat(inp.value); if (!(v >= 1 && v <= 100)) { inp.value = String(sigxDef); return; } sigxDef = Math.round(v * 10) / 10; inp.value = String(sigxDef); try { localStorage.setItem(SIGX_KEY, String(sigxDef)); } catch (e) {}
+      var hit = items.filter(function (i) { if (!i.priced || i.sigx >= 1 || !isSigned(i) || i.value !== i.priced.v) return false; var pl = plainOf(i); return pl != null && Math.round(pl * sigMult(i).total * 100) / 100 !== i.value; });
+      if (!hit.length) { flash("Signed cards will be priced at " + sigxDef + "\u00d7 the plain card."); return; }
+      dialog("Re-price " + hit.length + " signed card" + (hit.length === 1 ? "" : "s") + " you already looked up at " + sigxDef + "\u00d7 the plain price? No new lookups are used. Values you typed yourself and cards with their own multiple are left alone.", "Yes, re-price", "No, leave them", function () {
+        var n = hit.filter(repriceItem).length; save(); render(); toast("Re-priced " + n + " card" + (n === 1 ? "" : "s") + " at " + sigxDef + "\u00d7.");
+      }, false, function () { flash("Default is now " + sigxDef + "\u00d7. Existing values were not changed."); });
+    };
     sgrow.appendChild(document.createTextNode("A signed card is priced at")); sgrow.appendChild(inp);
     sgrow.appendChild(document.createTextNode("\u00d7 the plain card (each extra signer adds half again). Set a different multiple on a card to override."));
     tbl.parentNode.insertBefore(sgrow, tbl);
@@ -757,7 +777,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
             save(); setTimeout(next, 150);
           }).catch(function (e) { save(); render(); toast("Stopped after " + done + " updated: " + ((e && e.message) || "lookup failed") + "." + skipTxt()); });
         })();
-        function put(it, x) { var was = it.value; it.value = x.value; it.notes = ((it.notes ? it.notes + "; " : "") + x.note + (was != null ? " (was $" + was + ")" : "")).slice(0, 400); it.priced = x.meta; delete it.pnf; done++; }
+        function put(it, x) { var was = it.value; it.value = x.value; it.notes = addNote(it.notes, x.note + (was != null ? " (was $" + was + ")" : "")); it.priced = x.meta; delete it.pnf; done++; }
       };
       bbar.appendChild(up);
     }
@@ -796,17 +816,19 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
     var sx = parseFloat($("sigx").value), sn = parseInt($("signers").value, 10);
     if (sx >= 1 && sx <= 100) rec.sigx = Math.round(sx * 10) / 10; if (sn >= 1 && sn <= 10) rec.signers = sn;
     if (!rec.name) return;
-    var wasEdit = !!editing, wasDraft = !!(editing && items.some(function (x) { return x.id === editing && x.draft; })), keep = { hobby: rec.hobby, status: rec.status, cond: rec.cond };
+    var reNote = "", wasEdit = !!editing, wasDraft = !!(editing && items.some(function (x) { return x.id === editing && x.draft; })), keep = { hobby: rec.hobby, status: rec.status, cond: rec.cond };
     rec.photos = staged.map(function (p) { return p.id; });
     var writes = staged.filter(function (p) { return p.isNew; }).map(function (p) { return putPhoto(p.id, p.blob); });
     var dels = removedStaged.map(function (id) { delete urlCache[id]; return delPhoto(id); });
     Promise.all(writes.concat(dels)).then(function () {
-      if (editing) { items = items.map(function (x) { if (x.id !== editing) return x; var m = Object.assign({}, x, rec); delete m.draft; if (rec.signed === undefined) delete m.signed; if (rec.sigx === undefined) delete m.sigx; if (rec.signers === undefined) delete m.signers; return m; }); }
+      if (editing) { items = items.map(function (x) { if (x.id !== editing) return x; var m = Object.assign({}, x, rec); delete m.draft; if (rec.signed === undefined) delete m.signed; if (rec.sigx === undefined) delete m.sigx; if (rec.signers === undefined) delete m.signers;
+        if (x.priced && rec.value === x.value && (m.sigx !== x.sigx || m.signers !== x.signers || m.signed !== x.signed) && repriceItem(m)) reNote = "Re-priced from the stored plain price: " + money(m.value) + "."; return m; }); }
       else { rec.id = uid(); rec.added = new Date().toISOString().slice(0, 10); items.push(rec); }
       save(); resetForm(); render();
       var nd = items.filter(function (x) { return x.draft; })[0];
       if (wasDraft && nd) { edit(nd.id); flash("Saved. Next one:"); }
       else if (!wasEdit) { $("hobby").value = keep.hobby; $("status").value = keep.status; $("cond").value = keep.cond; flash("Added “" + rec.name + "”. Add another."); $("name").focus(); }
+      if (reNote) flash(reNote);
     }, function () { notify("Couldn't save the photos in this browser. Try fewer or smaller photos."); });
   };
   ["q", "fh", "fs"].forEach(function (id) { $(id).addEventListener("input", render); });
@@ -883,7 +905,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
       if (typeof i.signed === "boolean") items[items.length - 1].signed = i.signed;
       if (Number(i.sigx) >= 1 && Number(i.sigx) <= 100) items[items.length - 1].sigx = Math.round(Number(i.sigx) * 10) / 10;
       if (parseInt(i.signers, 10) >= 1 && parseInt(i.signers, 10) <= 10) items[items.length - 1].signers = parseInt(i.signers, 10);
-      if (i.priced && typeof i.priced === "object" && /^\d{4}-\d\d-\d\d$/.test(String(i.priced.d))) items[items.length - 1].priced = { d: String(i.priced.d), s: String(i.priced.s || "").slice(0, 40), v: Number(i.priced.v) || 0 };
+      if (i.priced && typeof i.priced === "object" && /^\d{4}-\d\d-\d\d$/.test(String(i.priced.d))) items[items.length - 1].priced = { d: String(i.priced.d), s: String(i.priced.s || "").slice(0, 40), v: Number(i.priced.v) || 0, p: Number(i.priced.p) > 0 ? Number(i.priced.p) : undefined };
       if (/^\d{4}-\d\d-\d\d$/.test(String(i.pnf || ""))) items[items.length - 1].pnf = String(i.pnf);
       if (Array.isArray(i.cat) && i.cat.length) items[items.length - 1].cat = i.cat.slice(0, 4).map(function (c) { return String(c).slice(0, 40); }).filter(Boolean);
       added++;
