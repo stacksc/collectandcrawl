@@ -8,8 +8,6 @@ primary_region = 'ord'
   SITE_URL = 'https://collectandcrawl.cloud'
   HUB_DB = '/data/hub.db'
   AI_PER_USER_DAY = "100"
-  PRICE_PER_USER_DAY = "300"
-  PRICE_TOTAL_DAY = "1000"
 
 [[mounts]]
   source = 'hub_data'
