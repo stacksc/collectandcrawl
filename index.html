@@ -33,6 +33,7 @@
   .acct { position:absolute; top:14px; right:18px; display:flex; align-items:center; gap:10px; font-size:14px; }
   .acct #who { color:#c4c4cc; text-decoration:none; padding:4px 2px; } .acct #who:hover, .acct #who:focus-visible { color:#fff; text-decoration:underline; }
   .acct #who.on::before { content:""; display:inline-block; width:7px; height:7px; border-radius:50%; background:#34d399; margin-right:7px; vertical-align:1px; }
+  .acct .vol { color:#5eead4; border-color:#2dd4bf88; background:#0f5c5c55; margin-left:6px }
   .acct .adm { color:#fbbf24; font-weight:700; text-decoration:none; border:1px solid #fbbf2466; border-radius:999px; padding:3px 11px; background:#fbbf2414; } .acct .adm:hover, .acct .adm:focus-visible { background:#fbbf2433; }
   .acts { display:flex; flex-wrap:wrap; justify-content:center; gap:10px; margin:16px auto 0; max-width:640px; }
   h1 { margin:0; font-size:clamp(34px,6vw,56px); letter-spacing:-1.5px; }
@@ -111,7 +112,7 @@
   <p>Free crawlers for in-person hobbies and places. Pick a branch and see what's near you.</p>
   <nav class="acct" aria-label="Account"><a id="who" href="/collection.html">Sign in</a></nav>
   <p class="acts"><a class="mycol" href="/collection.html">My collection →</a><a class="mycol" href="/trip">Plan a trip near you →</a><a class="mycol" href="/record">Record a trip →</a></p>
-  <script>fetch("/api/me",{credentials:"same-origin"}).then(function(r){return r.ok?r.json():null}).then(function(m){if(m){var w=document.getElementById("who");w.textContent="Signed in";w.className="on";w.title=m.email;if(m.admin){var a=document.createElement("a");a.href="/admin";a.className="adm";a.textContent="Admin";w.parentNode.appendChild(a)}}}).catch(function(){});</script>
+  <script>fetch("/api/me",{credentials:"same-origin"}).then(function(r){return r.ok?r.json():null}).then(function(m){if(m){var w=document.getElementById("who");w.textContent="Signed in";w.className="on";w.title=m.email;if(m.admin){var a=document.createElement("a");a.href="/admin";a.className="adm";a.textContent="Admin";w.parentNode.appendChild(a)}var v=document.createElement("a");v.href="/volunteering";v.className="adm vol";v.textContent="My volunteering";w.parentNode.appendChild(v)}}).catch(function(){});</script>
 </header>
 
 <main class="web" aria-label="Crawlers">
