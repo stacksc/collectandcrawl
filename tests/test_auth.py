@@ -515,3 +515,15 @@ def test_token_lifetimes_are_per_site(caplog):
         with main.db() as d:
             rows = {r["site"]: r["expires"] - r["created"] for r in d.execute("SELECT site, expires, created FROM api_tokens")}
         assert rows["neighborly.help"] == 90 * 86400 and rows["cardcrawl.cloud"] == 365 * 86400
+
+
+def test_feedback_accepts_connected_sites_but_not_strangers():
+    with TestClient(main.app) as c:
+        body = {"message": "Listing: Pantry (x1)\nProblem: Phone is wrong", "contact": "", "source": "neighborly.help", "website": ""}
+        assert c.post("/api/feedback", json=body, headers={"Origin": "https://neighborly.help"}).status_code == 200
+        assert c.post("/api/feedback", json=body, headers={"Origin": "https://evil.example"}).status_code == 403
+        assert c.post("/api/feedback", json={**body, "website": "spam"}, headers={"Origin": "https://neighborly.help"}).json() == {"ok": True}   # honeypot
+        with main.db() as d:
+            assert d.execute("SELECT COUNT(*) FROM feedback WHERE source='neighborly.help'").fetchone()[0] == 1
+        pre = c.options("/api/feedback", headers={"Origin": "https://neighborly.help", "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "content-type"})
+        assert pre.headers.get("access-control-allow-origin") == "https://neighborly.help"

@@ -194,11 +194,13 @@ def valid_email(e: str) -> bool:
     return 3 <= len(e) <= 254 and "@" in e and " " not in e and e.rsplit("@", 1)[1].count(".") >= 1 and not e.startswith("@")
 
 
-def same_origin(req: Request) -> None:
-    """Reject cross-site browser requests that change state."""
+def same_origin(req: Request, sites: bool = False) -> None:
+    """Reject cross-site browser requests that change state. sites=True also accepts our own connected sites (for forms with no sign-in)."""
     if req.headers.get("authorization"):
         return  # bearer-token callers are not cookie-driven, so CSRF doesn't apply
     origin = req.headers.get("origin")
+    if sites and origin and origin.rstrip("/").removeprefix("https://").removeprefix("www.") in SITES:
+        return
     if origin and origin.rstrip("/") != SITE_URL and not origin.startswith("http://localhost") and not origin.startswith("http://testserver"):
         raise HTTPException(403, "Bad origin")
 
@@ -1045,7 +1047,7 @@ def send_mail(to: str, subject: str, text: str) -> None:
 
 @app.post("/api/feedback")
 def feedback(body: FeedbackIn, req: Request):
-    same_origin(req)
+    same_origin(req, sites=True)
     if body.website:
         return {"ok": True}  # a bot; pretend it worked
     if limited("fb:" + client_ip(req), 5, 3600):
