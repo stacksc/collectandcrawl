@@ -1157,10 +1157,21 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
     dc.onchange = function () { api("/api/digest", "PUT", { enabled: dc.checked }).then(function () { msg.textContent = dc.checked ? "Weekend digest on." : "Weekend digest off."; }).catch(function (e) { dc.checked = !dc.checked; msg.textContent = e.message; }); };
     dprev.onclick = function () { dprev.disabled = true; api("/api/digest/preview", "POST", {}).then(function () { msg.textContent = "Preview sent. Check your inbox."; }).catch(function (e) { msg.textContent = e.message; }).then(function () { dprev.disabled = false; }); };
     // linked crawlers
-    var c3 = el("div", "sc"); c3.appendChild(el("h3", null, "Linked crawlers")); var chips = el("div", "chips"); c3.appendChild(chips); body.appendChild(c3);
-    api("/api/connections", "GET").then(function (c) {
-      if (c.sites.length) c.sites.forEach(function (x) { chips.appendChild(el("span", "chip", x)); }); else c3.appendChild(el("p", null, "None yet. On a crawler site, tap Sign in to link it to your account."));
-    }).catch(function () {});
+    var c3 = el("div", "sc"); c3.appendChild(el("h3", null, "Linked crawlers")); var chips = el("div", "rows"); c3.appendChild(chips); body.appendChild(c3);
+    var linkNone = el("p", null, "None yet. On a crawler site, tap Sign in to link it to your account."); linkNone.hidden = true; c3.appendChild(linkNone);
+    var linkNote = el("p", "hint", "Each site gets its own key that works only for that site. Disconnect ends it here straight away."); c3.appendChild(linkNote);
+    var drawLinks = function () {
+      api("/api/connections", "GET").then(function (c) {
+        chips.textContent = ""; linkNone.hidden = c.sites.length > 0; linkNote.hidden = c.sites.length === 0;
+        c.sites.forEach(function (x) {
+          var rw = el("div", "star"), lf = el("div"); lf.appendChild(el("span", null, x));
+          var rm = el("button", "ghost sm", "Disconnect"); rm.setAttribute("aria-label", "Disconnect " + x);
+          rm.onclick = function () { if (!confirm("Disconnect " + x + "? It will stop syncing until you connect it again.")) return; api("/api/connections/" + encodeURIComponent(x), "DELETE").then(function () { msg.textContent = x + " disconnected."; drawLinks(); }).catch(function (e) { msg.textContent = e.message; }); };
+          rw.appendChild(lf); rw.appendChild(rm); chips.appendChild(rw);
+        });
+      }).catch(function () {});
+    };
+    drawLinks();
     // passkeys
     if (PK) {
       var c4 = el("div", "sc"); c4.appendChild(el("h3", null, "Passkeys")); var pkl = el("div", "rows"); c4.appendChild(pkl); body.appendChild(c4);

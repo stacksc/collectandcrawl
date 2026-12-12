@@ -449,3 +449,69 @@ def test_volunteering_page_is_served_and_not_in_robots_allow_list():
         r = c.get("/volunteering")
         assert r.status_code == 200 and "My volunteering" in r.text
         assert "Disallow: /volunteering" in c.get("/robots.txt").text
+
+
+def _two_sites(c, caplog, email):
+    login(c, caplog, email)
+    nb = {"Authorization": "Bearer " + c.post("/api/connect", json={"site": "neighborly.help"}).json()["token"]}
+    cc = {"Authorization": "Bearer " + c.post("/api/connect", json={"site": "cardcrawl.cloud"}).json()["token"]}
+    return nb, cc
+
+
+def test_site_token_cannot_reach_account_or_other_endpoints(caplog):
+    with TestClient(main.app) as c:
+        nb, cc = _two_sites(c, caplog, "tok1@x.co")
+        with TestClient(main.app) as f:
+            for method, path in [("delete", "/api/account"), ("post", "/api/auth/logout-all"), ("get", "/api/connections"), ("post", "/api/connect"),
+                                 ("get", "/api/photos/1"), ("get", "/api/passkeys"), ("get", "/api/digest"), ("post", "/api/sync")]:
+                r = getattr(f, method)(path, headers=nb, **({"json": {"site": "cardcrawl.cloud"}} if path == "/api/connect" else {}))
+                assert r.status_code in (403, 422) and not (r.status_code == 200), path
+            assert f.post("/api/connect", json={"site": "cardcrawl.cloud"}, headers=nb).status_code == 403       # cannot mint tokens for other sites
+            assert f.post("/api/sync", json={}, headers=nb).status_code == 403
+            assert f.get("/api/prefs", headers=nb).status_code == 403            # Neighborly has no business with crawler preferences
+            assert f.get("/api/prefs", headers=cc).status_code == 200            # older crawler sites keep what they use
+            assert f.delete("/api/account", headers=cc).status_code == 403
+        assert c.get("/api/me").status_code == 200                               # the account is untouched
+
+
+def test_site_token_only_writes_and_reads_its_own_sites_entries(caplog):
+    with TestClient(main.app) as c:
+        nb, cc = _two_sites(c, caplog, "tok2@x.co")
+        star = {"site": "neighborly.help", "name": "Pantry", "url": "https://neighborly.help/org/p"}
+        with TestClient(main.app) as f:
+            assert f.put("/api/stars/neighborly.help:p", json=star, headers=nb).status_code == 200
+            assert f.put("/api/stars/x1", json={**star, "site": "cardcrawl.cloud"}, headers=nb).status_code == 403     # cannot write for another site
+            assert f.put("/api/stars/card1", json={**star, "site": "cardcrawl.cloud", "name": "A show"}, headers=cc).status_code == 200
+            assert f.put("/api/stars/card1", json={**star, "site": "neighborly.help"}, headers=nb).status_code == 403   # cannot take over another site's key
+            assert f.delete("/api/stars/card1", headers=nb).status_code == 403
+            assert [s["key"] for s in f.get("/api/stars", headers=nb).json()["stars"]] == ["neighborly.help:p"]        # sees only its own
+            visit = {**star, "visited": "2026-12-05", "note": "Volunteered 2 h."}
+            assert f.put("/api/visits/neighborly.help:p", json=visit, headers=nb).status_code == 200
+            assert f.put("/api/visits/cc1", json={**visit, "site": "cardcrawl.cloud"}, headers=cc).status_code == 200
+            assert [v["key"] for v in f.get("/api/visits", headers=nb).json()["visits"]] == ["neighborly.help:p"]
+            assert f.delete("/api/visits/cc1", headers=nb).status_code == 403
+        assert {s["key"] for s in c.get("/api/stars").json()["stars"]} == {"neighborly.help:p", "card1"}           # the hub itself sees everything
+
+
+def test_disconnecting_really_revokes_the_token(caplog):
+    with TestClient(main.app) as c:
+        nb, cc = _two_sites(c, caplog, "tok3@x.co")
+        with TestClient(main.app) as f:
+            assert f.get("/api/stars", headers=nb).status_code == 200
+            assert f.post("/api/disconnect", headers=nb).status_code == 200
+            assert f.get("/api/stars", headers=nb).status_code == 401              # revoked on the hub, not just forgotten by the site
+            assert f.get("/api/stars", headers=cc).status_code == 200              # the other site is untouched
+            assert f.delete("/api/connections/cardcrawl.cloud", headers=cc).status_code == 403   # a site cannot revoke through another route
+        assert c.delete("/api/connections/cardcrawl.cloud").status_code == 200    # the signed-in hub can
+        with TestClient(main.app) as f:
+            assert f.get("/api/stars", headers=cc).status_code == 401
+
+
+def test_token_lifetimes_are_per_site(caplog):
+    import sqlite3
+    with TestClient(main.app) as c:
+        login(c, caplog, "tok4@x.co")
+        c.post("/api/connect", json={"site": "neighborly.help"}); c.post("/api/connect", json={"site": "cardcrawl.cloud"})
+        with main.db() as d:
+            rows = {r["site"]: r["expires"] - r["created"] for r in d.execute("SELECT site, expires, created FROM api_tokens")}
+        assert rows["neighborly.help"] == 90 * 86400 and rows["cardcrawl.cloud"] == 365 * 86400

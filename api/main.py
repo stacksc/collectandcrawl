@@ -207,15 +207,44 @@ def set_session_cookie(resp: Response, tok: str, ttl: int, remember: bool) -> No
     resp.set_cookie(COOKIE, tok, max_age=ttl if remember else None, httponly=True, secure=SITE_URL.startswith("https"), samesite="lax", path="/")
 
 
+# What a site's connection token may touch. Anything else (account, photos, passkeys, sign-out, connecting more sites) needs a real sign-in.
+TOKEN_PATHS = {"neighborly.help": ("/api/stars", "/api/visits", "/api/disconnect"),
+               "*": ("/api/stars", "/api/visits", "/api/prefs", "/api/profile", "/api/meetups", "/api/disconnect")}
+TOKEN_DAYS = {"neighborly.help": 90, "*": 365}
+STRICT_READ = {"neighborly.help"}          # these sites only ever see their own stars and visits; older crawler sites keep today's behaviour
+
+
+def token_site(req: Request) -> str | None:
+    return getattr(req.state, "token_site", None)
+
+
+def check_site(req: Request, site: str) -> None:
+    ts = token_site(req)
+    if ts and site.lower().removeprefix("www.") != ts:
+        raise HTTPException(403, "This connection can only change its own site's entries.")
+
+
+def own_row(req: Request, raw: str) -> bool:
+    ts = token_site(req)
+    return not ts or (json.loads(raw).get("site", "").lower().removeprefix("www.") == ts)
+
+
+
 def current_user(req: Request, resp: Response | None = None) -> sqlite3.Row:
     """Cookie session (hub) or bearer token (finder sites). Active sessions are extended when under half their life is left."""
     auth = req.headers.get("authorization", "")
     with db() as c:
         if auth.lower().startswith("bearer "):
-            row = c.execute("SELECT u.* FROM api_tokens t JOIN users u ON u.id=t.user_id WHERE t.token_hash=? AND t.expires>?", (h(auth[7:].strip()), now())).fetchone()
-            if row:
-                return row
-            raise HTTPException(401, "Not signed in")
+            row = c.execute("SELECT u.*, t.site AS token_site, t.token_hash AS token_hash FROM api_tokens t JOIN users u ON u.id=t.user_id WHERE t.token_hash=? AND t.expires>?", (h(auth[7:].strip()), now())).fetchone()
+            if not row:
+                raise HTTPException(401, "Not signed in")
+            allowed = TOKEN_PATHS.get(row["token_site"], TOKEN_PATHS["*"])
+            path = req.url.path
+            if not any(path == a or path.startswith(a + "/") for a in allowed):
+                raise HTTPException(403, "This connection can't do that.")      # a site token is never an account key
+            req.state.token_site = row["token_site"]
+            req.state.token_hash = row["token_hash"]
+            return row
         tok = req.cookies.get(COOKIE)
         if not tok:
             raise HTTPException(401, "Not signed in")
@@ -347,8 +376,29 @@ def connect(body: ConnectIn, req: Request):
     tok = secrets.token_urlsafe(32)
     with db() as c:
         c.execute("DELETE FROM api_tokens WHERE user_id=? AND site=?", (u["id"], site))  # one live token per site
-        c.execute("INSERT INTO api_tokens(token_hash,user_id,site,created,expires) VALUES(?,?,?,?,?)", (h(tok), u["id"], site, now(), now() + 365 * 86400))
+        c.execute("INSERT INTO api_tokens(token_hash,user_id,site,created,expires) VALUES(?,?,?,?,?)", (h(tok), u["id"], site, now(), now() + TOKEN_DAYS.get(site, TOKEN_DAYS["*"]) * 86400))
     return {"token": tok, "return_to": f"https://{site}/#cc_token={tok}"}
+
+
+@app.post("/api/disconnect")
+def disconnect(req: Request):
+    """A connected site ends its own connection (its token stops working here, not just in the site's storage)."""
+    u = current_user(req)
+    with db() as c:
+        c.execute("DELETE FROM api_tokens WHERE token_hash=?", (getattr(req.state, "token_hash", ""),))
+    return {"ok": True}
+
+
+@app.delete("/api/connections/{site}")
+def disconnect_site(site: str, req: Request):
+    """Signed in on the hub: end one site's connection."""
+    same_origin(req)
+    u = current_user(req)
+    if token_site(req):
+        raise HTTPException(403, "Sign in on the hub to do that.")
+    with db() as c:
+        c.execute("DELETE FROM api_tokens WHERE user_id=? AND site=?", (u["id"], site.lower().removeprefix("www.")))
+    return {"ok": True}
 
 
 @app.get("/api/connections")
@@ -400,6 +450,8 @@ def get_stars(req: Request, resp: Response):
     u = current_user(req, resp)
     with db() as c:
         rows = c.execute("SELECT key, data, added FROM stars WHERE user_id=? ORDER BY added DESC", (u["id"],)).fetchall()
+    if token_site(req) in STRICT_READ:
+        rows = [r for r in rows if own_row(req, r["data"])]
     return {"stars": [dict(json.loads(r["data"]), key=r["key"], added=r["added"]) for r in rows]}
 
 
@@ -410,7 +462,11 @@ def put_star(key: str, body: StarIn, req: Request, resp: Response):
     u = current_user(req, resp)
     if not re.match(KEY_RE, key) or body.site not in SITES:
         raise HTTPException(400, "Bad key or site")
+    check_site(req, body.site)
     with db() as c:
+        old = c.execute("SELECT data FROM stars WHERE user_id=? AND key=?", (u["id"], key)).fetchone()
+        if old and not own_row(req, old["data"]):
+            raise HTTPException(403, "That entry belongs to another site.")
         n = c.execute("SELECT COUNT(*) n FROM stars WHERE user_id=?", (u["id"],)).fetchone()["n"]
         have = c.execute("SELECT 1 FROM stars WHERE user_id=? AND key=?", (u["id"], key)).fetchone()
         if not have and n >= MAX_STARS:
@@ -425,6 +481,9 @@ def del_star(key: str, req: Request, resp: Response):
     same_origin(req)
     u = current_user(req, resp)
     with db() as c:
+        old = c.execute("SELECT data FROM stars WHERE user_id=? AND key=?", (u["id"], key)).fetchone()
+        if old and not own_row(req, old["data"]):
+            raise HTTPException(403, "That entry belongs to another site.")
         c.execute("DELETE FROM stars WHERE user_id=? AND key=?", (u["id"], key))
     return {"ok": True}
 
@@ -450,6 +509,8 @@ def get_visits(req: Request, resp: Response):
     u = current_user(req, resp)
     with db() as c:
         rows = c.execute("SELECT key, data, added FROM visits WHERE user_id=?", (u["id"],)).fetchall()
+    if token_site(req) in STRICT_READ:
+        rows = [r for r in rows if own_row(req, r["data"])]
     out = [dict(json.loads(r["data"]), key=r["key"], added=r["added"]) for r in rows]
     out.sort(key=lambda v: (v.get("visited") or "", v["added"]), reverse=True)
     return {"visits": out}
@@ -463,9 +524,12 @@ def put_visit(key: str, body: VisitIn, req: Request, resp: Response):
     u = current_user(req, resp)
     if not re.match(KEY_RE, key) or body.site not in SITES:
         raise HTTPException(400, "Bad key or site")
+    check_site(req, body.site)
     new = body.model_dump()
     with db() as c:
         cur = c.execute("SELECT data FROM visits WHERE user_id=? AND key=?", (u["id"], key)).fetchone()
+        if cur and not own_row(req, cur["data"]):
+            raise HTTPException(403, "That entry belongs to another site.")
         if cur:
             old = json.loads(cur["data"])
             for f in ("visited", "rating", "note", "lat", "lon"):
@@ -488,6 +552,9 @@ def del_visit(key: str, req: Request, resp: Response):
     same_origin(req)
     u = current_user(req, resp)
     with db() as c:
+        old = c.execute("SELECT data FROM visits WHERE user_id=? AND key=?", (u["id"], key)).fetchone()
+        if old and not own_row(req, old["data"]):
+            raise HTTPException(403, "That entry belongs to another site.")
         c.execute("DELETE FROM visits WHERE user_id=? AND key=?", (u["id"], key))
     return {"ok": True}
 
