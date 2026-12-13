@@ -22,7 +22,7 @@ Three separate apps. They share nothing except what is listed here.
 
 ## Site tokens (hub)
 
-- Minted by `POST /api/connect` while signed in on the hub. One live token per site. Stored hashed.
+- Minted by `POST /api/connect` while signed in on the hub. Up to five live tokens per site (one per device), so connecting a second device does not sign out the first; the oldest is dropped past five. Stored hashed.
 - A token belongs to **one site** and may only call that site's endpoints (`TOKEN_PATHS` in `api/main.py`):
   - `neighborly.help`: stars, visits, nlog (plans and gifts, no photos; deletes are kept 90 days so other devices drop them), disconnect
   - older crawler sites: stars, visits, prefs, profile, meetups, disconnect

@@ -237,6 +237,7 @@ def set_session_cookie(resp: Response, tok: str, ttl: int, remember: bool, secur
 # What a site's connection token may touch. Anything else (account, photos, passkeys, sign-out, connecting more sites) needs a real sign-in.
 TOKEN_PATHS = {"neighborly.help": ("/api/stars", "/api/visits", "/api/nlog", "/api/disconnect"),
                "*": ("/api/stars", "/api/visits", "/api/prefs", "/api/profile", "/api/meetups", "/api/disconnect")}
+MAX_TOKENS_PER_SITE = 5          # one per device: connecting a phone must not sign out the laptop
 TOKEN_DAYS = {"neighborly.help": 90, "*": 365}
 STRICT_READ = {"neighborly.help"}          # these sites only ever see their own stars and visits; older crawler sites keep today's behaviour
 
@@ -410,7 +411,9 @@ def connect(body: ConnectIn, req: Request):
         raise HTTPException(403, "This address only connects Neighborly.")
     tok = secrets.token_urlsafe(32)
     with db() as c:
-        c.execute("DELETE FROM api_tokens WHERE user_id=? AND site=?", (u["id"], site))  # one live token per site
+        # Keep the newest few tokens for this site (one per device) so connecting a second device does not sign out the first.
+        c.execute("DELETE FROM api_tokens WHERE user_id=? AND site=? AND token_hash NOT IN (SELECT token_hash FROM api_tokens WHERE user_id=? AND site=? ORDER BY created DESC, rowid DESC LIMIT ?)",
+                  (u["id"], site, u["id"], site, MAX_TOKENS_PER_SITE - 1))
         c.execute("INSERT INTO api_tokens(token_hash,user_id,site,created,expires) VALUES(?,?,?,?,?)", (h(tok), u["id"], site, now(), now() + TOKEN_DAYS.get(site, TOKEN_DAYS["*"]) * 86400))
     return {"token": tok, "return_to": f"https://{site}/#cc_token={tok}"}
 

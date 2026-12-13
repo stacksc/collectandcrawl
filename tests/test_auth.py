@@ -648,3 +648,14 @@ def test_neighborly_plans_and_gifts_sync_without_photos(caplog):
             assert after["plans"] == [] and after["gone"] == [{"kind": "plan", "id": "p1"}]       # other devices learn it was deleted
             assert f.put("/api/nlog/plan/p1", json={"data": plan}, headers=nb).status_code == 409   # and a stale device cannot bring it back
         assert c.get("/api/nlog").json()["gifts"][0]["id"] == "g1"                 # the signed-in account sees it too
+
+
+def test_connecting_a_second_device_keeps_the_first_connected(caplog):
+    with TestClient(main.app) as c:
+        login(c, caplog, "devices@x.co")
+        toks = [c.post("/api/connect", json={"site": "neighborly.help"}).json()["token"] for _ in range(6)]
+        with TestClient(main.app) as f:
+            ok = lambda t: f.get("/api/nlog", headers={"Authorization": "Bearer " + t}).status_code
+            assert [ok(t) for t in toks] == [401, 200, 200, 200, 200, 200]     # five devices stay connected; the oldest drops
+            assert f.post("/api/disconnect", headers={"Authorization": "Bearer " + toks[1]}).status_code == 200
+            assert [ok(t) for t in toks[1:]] == [401, 200, 200, 200, 200]      # one device disconnecting leaves the others
