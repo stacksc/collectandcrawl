@@ -659,3 +659,40 @@ def test_connecting_a_second_device_keeps_the_first_connected(caplog):
             assert [ok(t) for t in toks] == [401, 200, 200, 200, 200, 200]     # five devices stay connected; the oldest drops
             assert f.post("/api/disconnect", headers={"Authorization": "Bearer " + toks[1]}).status_code == 200
             assert [ok(t) for t in toks[1:]] == [401, 200, 200, 200, 200]      # one device disconnecting leaves the others
+
+
+def _alias_request(c, caplog, email):
+    with caplog.at_level(logging.WARNING, logger="hub"):
+        assert c.post("/api/auth/request", json={"email": email}, headers={"origin": "https://account.neighborly.help"}).status_code == 200
+    return re.findall(r"code (\d{6})", caplog.text)[-1]
+
+
+def test_neighborly_code_sign_in_for_the_app(caplog):
+    with TestClient(main.app, base_url="https://account.neighborly.help") as c:
+        code = _alias_request(c, caplog, "code1@x.co")
+        o = {"origin": "https://account.neighborly.help"}
+        assert c.post("/api/auth/code", json={"email": "code1@x.co", "code": "000000" if code != "000000" else "111111"}, headers=o).status_code == 400
+        spaced = code[:3] + " " + code[3:]                                                       # a pasted "123 456" works
+        r = c.post("/api/auth/code", json={"email": "Code1@x.co", "code": spaced}, headers=o)
+        assert r.status_code == 200 and "httponly" in r.headers["set-cookie"].lower() and "secure" in r.headers["set-cookie"].lower() and "domain=" not in r.headers["set-cookie"].lower()
+        assert c.get("/api/me").json()["email"] == "code1@x.co"
+        j = c.post("/api/connect", json={"site": "neighborly.help"}, headers=o).json()
+        assert j["return_to"].startswith("https://neighborly.help/#cc_token=")                   # the app's own web view receives the token
+        assert c.post("/api/auth/code", json={"email": "code1@x.co", "code": code}, headers=o).status_code == 400   # a code works once
+
+
+def test_neighborly_code_is_cancelled_after_five_wrong_tries_and_stays_on_the_neighborly_address(caplog):
+    with TestClient(main.app, base_url="https://account.neighborly.help") as c:
+        code = _alias_request(c, caplog, "code2@x.co")
+        o = {"origin": "https://account.neighborly.help"}
+        wrong = "000000" if code != "000000" else "111111"
+        for _ in range(5):
+            assert c.post("/api/auth/code", json={"email": "code2@x.co", "code": wrong}, headers=o).status_code == 400
+        assert c.post("/api/auth/code", json={"email": "code2@x.co", "code": code}, headers=o).status_code == 400   # the right code no longer works
+        assert c.post("/api/auth/code", json={"email": "code2@x.co", "code": code}, headers={"origin": "https://evil.example"}).status_code == 403
+        assert c.post("/api/auth/code", json={"email": "nobody@x.co", "code": "123456"}, headers=o).status_code == 400   # same answer for an unknown email
+    with TestClient(main.app) as c:
+        assert c.post("/api/auth/code", json={"email": "code2@x.co", "code": "123456"}).status_code == 404            # the main address has no code sign-in
+        with caplog.at_level(logging.WARNING, logger="hub"):
+            c.post("/api/auth/request", json={"email": "code3@x.co"})
+        assert "code " not in caplog.text.split("code3@x.co")[-1]                                                   # the main sign-in is unchanged: link only

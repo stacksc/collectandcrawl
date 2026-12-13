@@ -6,6 +6,7 @@ Sign-in is by one-time email link (no passwords). Photos never leave the device.
 from __future__ import annotations
 
 import hashlib
+import hmac
 import re
 import json
 import logging
@@ -23,7 +24,7 @@ from pathlib import Path
 
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi import FastAPI, HTTPException, Request, Response
-from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
 from . import storage
@@ -35,7 +36,7 @@ SITE_URL = os.getenv("SITE_URL", "https://collectandcrawl.cloud").rstrip("/")
 # A second address for Neighborly's sign-in (for example account.neighborly.help). Only these exact hosts are trusted, so a forged Host header can never change an email link.
 ALIAS_HOSTS = {h.strip().lower() for h in os.getenv("ALIAS_HOSTS", "account.neighborly.help").split(",") if h.strip()}
 ALIAS_SITE = "neighborly.help"
-ALIAS_PATHS = {"/", "/connect", "/auth/verify", "/api/auth/request", "/api/auth/verify", "/api/me", "/api/connect", "/api/auth/logout", "/favicon.svg", "/icon-192.png"}
+ALIAS_PATHS = {"/", "/connect", "/auth/verify", "/api/auth/request", "/api/auth/code", "/api/auth/verify", "/api/me", "/api/connect", "/api/auth/logout", "/favicon.svg", "/icon-192.png"}
 RESEND_API_KEY = os.getenv("RESEND_API_KEY", "")
 ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
 AI_MODEL = os.getenv("AI_MODEL", "claude-haiku-5-5")
@@ -107,6 +108,7 @@ def db():
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, email TEXT UNIQUE NOT NULL, created INTEGER NOT NULL, srv INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS codes (email TEXT PRIMARY KEY, code_hash TEXT NOT NULL, expires INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0, remember INTEGER NOT NULL DEFAULT 1);
 CREATE TABLE IF NOT EXISTS links (token_hash TEXT PRIMARY KEY, email TEXT NOT NULL, expires INTEGER NOT NULL, remember INTEGER NOT NULL DEFAULT 1);
 CREATE TABLE IF NOT EXISTS api_tokens (token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, site TEXT NOT NULL, created INTEGER NOT NULL, expires INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS passkeys (id TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, public_key BLOB NOT NULL, sign_count INTEGER NOT NULL DEFAULT 0, name TEXT NOT NULL, created INTEGER NOT NULL);
@@ -178,12 +180,12 @@ def client_ip(req: Request) -> str:
 
 
 # ───────────── mail ─────────────
-def send_login_email(email: str, link: str, neighborly: bool = False) -> None:
+def send_login_email(email: str, link: str, neighborly: bool = False, code: str = "") -> None:
     if not RESEND_API_KEY:
-        log.warning("MAIL NOT CONFIGURED; login link for %s: %s", email, link)  # dev only
+        log.warning("MAIL NOT CONFIGURED; login link for %s: %s%s", email, link, f" code {code}" if code else "")  # dev only
         return
-    body = json.dumps({"from": MAIL_FROM, "to": [email], "subject": "Your Neighborly sign-in link" if neighborly else "Your Collect & Crawl sign-in link",
-                       "text": (("Neighborly uses a Collect & Crawl account to keep your saved groups and volunteer shifts on your devices.\n\n" if neighborly else "") + f"Open this link to sign in (it works once and expires in 15 minutes):\n\n{link}\n\nIf you didn't ask for this, ignore this email.")}).encode()
+    body = json.dumps({"from": MAIL_FROM, "to": [email], "subject": "Your Neighborly sign-in code" if neighborly else "Your Collect & Crawl sign-in link",
+                       "text": ((f"Your Neighborly code is {code}\n\nType or paste it into Neighborly to connect. It works once and expires in 15 minutes.\n\nOr open this link on the same device (it also works once):\n\n{link}\n\nNeighborly uses a Collect & Crawl account to keep your saved groups and volunteer shifts on your devices.\n\nIf you didn't ask for this, ignore this email." if neighborly and code else ("Neighborly uses a Collect & Crawl account to keep your saved groups and volunteer shifts on your devices.\n\n" if neighborly else "") + f"Open this link to sign in (it works once and expires in 15 minutes):\n\n{link}\n\nIf you didn't ask for this, ignore this email."))}).encode()
     req = urllib.request.Request("https://api.resend.com/emails", data=body, method="POST",
                                  headers={"Authorization": f"Bearer {RESEND_API_KEY}", "Content-Type": "application/json", "User-Agent": "collectandcrawl/1.0"})
     try:
@@ -308,8 +310,52 @@ def auth_request(body: EmailIn, req: Request):
     tok = secrets.token_urlsafe(32)
     with db() as c:
         c.execute("INSERT INTO links(token_hash,email,expires,remember) VALUES(?,?,?,?)", (h(tok), email, now() + LINK_TTL, int(body.remember)))
-    send_login_email(email, f"{base_url(req)}/auth/verify?token={tok}", neighborly=is_alias(req))
+    code = ""
+    if is_alias(req):                                   # Neighborly's app cannot receive a sign-in finished in Safari, so it also gets a code to type or paste
+        code = f"{secrets.randbelow(10 ** 6):06d}"
+        with db() as c:
+            c.execute("INSERT INTO codes(email,code_hash,expires,tries,remember) VALUES(?,?,?,0,?) ON CONFLICT(email) DO UPDATE SET code_hash=excluded.code_hash, expires=excluded.expires, tries=0, remember=excluded.remember",
+                      (email, h(email + ":" + code), now() + LINK_TTL, int(body.remember)))
+    send_login_email(email, f"{base_url(req)}/auth/verify?token={tok}", neighborly=is_alias(req), code=code)
     return {"ok": True}
+
+
+class CodeIn(BaseModel):
+    email: str = Field(max_length=254)
+    code: str = Field(max_length=24)
+
+
+@app.post("/api/auth/code")
+def auth_code(body: CodeIn, req: Request):
+    """Finish a Neighborly sign-in with the code from the email (Neighborly's address only). Five wrong tries cancel the code."""
+    same_origin(req)
+    if not is_alias(req):
+        raise HTTPException(404, "Not found")
+    email = body.email.strip().lower()
+    code = "".join(ch for ch in body.code if ch.isdigit())          # pasting "123 456" or "123-456" works
+    if limited("cd:" + client_ip(req), 30, 3600) or limited("cde:" + email, 12, 3600):
+        raise HTTPException(429, "Too many tries. Please wait a little and try again.")
+    bad = HTTPException(400, "That code is not right or has expired. Check the newest email, or ask for a new code.")
+    with db() as c:
+        row = c.execute("SELECT * FROM codes WHERE email=? AND expires>?", (email, now())).fetchone()
+        if not row or len(code) != 6:
+            raise bad
+        if not hmac.compare_digest(row["code_hash"], h(email + ":" + code)):
+            if row["tries"] + 1 >= 5:
+                c.execute("DELETE FROM codes WHERE email=?", (email,))
+            else:
+                c.execute("UPDATE codes SET tries=tries+1 WHERE email=?", (email,))
+            c.commit()
+            raise bad
+        c.execute("DELETE FROM codes WHERE email=?", (email,))
+        c.execute("INSERT OR IGNORE INTO users(email,created) VALUES(?,?)", (email, now()))
+        uid = c.execute("SELECT id FROM users WHERE email=?", (email,)).fetchone()["id"]
+        sess = secrets.token_urlsafe(32)
+        ttl = SESSION_TTL if row["remember"] else SHORT_TTL
+        c.execute("INSERT INTO sessions(token_hash,user_id,expires,ttl) VALUES(?,?,?,?)", (h(sess), uid, now() + ttl, ttl))
+    resp = JSONResponse({"ok": True})
+    set_session_cookie(resp, sess, ttl, bool(row["remember"]), secure=True)
+    return resp
 
 
 @app.get("/auth/verify", response_class=HTMLResponse)

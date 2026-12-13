@@ -31,17 +31,42 @@ a{color:var(--teal)}:focus-visible{outline:3px solid #e0a526;outline-offset:2px}
   function form() {
     a.textContent = "";
     var f = el("form"), l = el("label", null, "Your email"), i = el("input"); l.htmlFor = i.id = "em"; i.type = "email"; i.required = true; i.autocomplete = "email"; i.maxLength = 160; i.placeholder = "you@example.com";
-    var b = el("button", null, "Email me a sign-in link"), s = el("p", "small"); s.setAttribute("role", "status");
+    var b = el("button", null, "Email me a code"), s = el("p", "small"); s.setAttribute("role", "status");
     f.appendChild(l); f.appendChild(i); f.appendChild(b); f.appendChild(s); a.appendChild(f);
     f.onsubmit = function (e) {
       e.preventDefault(); b.disabled = true; s.className = "small"; s.textContent = "Sending…";
       post("/api/auth/request", { email: i.value.trim(), remember: true }).then(function (r) {
         if (r.status === 429) throw new Error("Too many tries. Please wait a little and try again.");
         if (!r.ok) throw new Error("Enter a valid email address.");
-        h.textContent = "Check your email"; m.textContent = "We sent a sign-in link to " + i.value.trim() + ". It works once and expires in 15 minutes. Open it on this device to finish.";
-        a.textContent = ""; var again = el("button", "alt", "Use a different email"); again.type = "button"; again.onclick = function () { h.textContent = "Keep your log on every device"; m.textContent = "Connect a free account to keep your saved groups and volunteer shifts on all your devices. It is optional: your log works without it."; form(); }; a.appendChild(again);
+        codeStep(i.value.trim());
       }).catch(function (x) { b.disabled = false; s.className = "small err"; s.textContent = x.message || "Could not send. Please try again."; });
     };
+  }
+  // Step two: type or paste the 6-digit code from the email. Works inside the app, where a link opened from Mail would finish in Safari instead.
+  function codeStep(email) {
+    h.textContent = "Check your email"; m.textContent = "We sent a 6-digit code to " + email + ". Type it here, or copy it from the email and paste it. It works once and expires in 15 minutes.";
+    a.textContent = "";
+    var f = el("form"), l = el("label", null, "6-digit code"), i = el("input"), s = el("p", "small"), row = el("div", "row"), go = el("button", null, "Connect"), paste = el("button", "alt", "Paste code"), again = el("button", "alt", "Use a different email");
+    l.htmlFor = i.id = "cd"; i.type = "text"; i.inputMode = "numeric"; i.autocomplete = "one-time-code"; i.pattern = "[0-9 \\-]*"; i.maxLength = 24; i.placeholder = "123456"; i.required = true; i.setAttribute("aria-describedby", "cdh");
+    i.style.letterSpacing = ".25em"; i.style.fontSize = "24px"; i.style.textAlign = "center";
+    s.id = "cdh"; s.setAttribute("role", "status"); go.type = "submit"; paste.type = "button"; again.type = "button";
+    row.appendChild(go); if (navigator.clipboard && navigator.clipboard.readText) row.appendChild(paste); row.appendChild(again);
+    f.appendChild(l); f.appendChild(i); f.appendChild(row); f.appendChild(s); a.appendChild(f);
+    function digits() { return i.value.replace(/\D/g, "").slice(0, 6); }
+    function send() {
+      var c = digits(); if (c.length !== 6) { s.className = "small err"; s.textContent = "The code has 6 digits."; return; }
+      go.disabled = true; s.className = "small"; s.textContent = "Checking…";
+      post("/api/auth/code", { email: email, code: c }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.detail || "That code did not work."); }); })
+        .then(function () { s.textContent = "Connecting…"; return post("/api/connect", { site: SITE }); })
+        .then(function (r) { if (!r.ok) throw new Error("Signed in, but could not connect. Please try again."); return r.json(); })
+        .then(function (j) { location.href = j.return_to; })
+        .catch(function (x) { go.disabled = false; s.className = "small err"; s.textContent = x.message || "Could not check the code. Please try again."; });
+    }
+    f.onsubmit = function (e) { e.preventDefault(); send(); };
+    i.addEventListener("input", function () { var c = digits(); if (/^[\d\s-]*$/.test(i.value) && c.length === 6 && i.value.replace(/\D/g, "").length === 6) send(); });   // a pasted or autofilled code goes straight in
+    paste.onclick = function () { navigator.clipboard.readText().then(function (t) { i.value = t.trim(); i.dispatchEvent(new Event("input")); i.focus(); }).catch(function () { s.className = "small"; s.textContent = "Could not read the clipboard. Long-press the box and choose Paste."; }); };
+    again.onclick = function () { h.textContent = "Keep your log on every device"; m.textContent = "Connect a free account to keep your saved groups and volunteer shifts on all your devices. It is optional: your log works without it."; form(); };
+    i.focus();
   }
   function connect(email) {
     h.textContent = "Connect Neighborly"; m.textContent = "Signed in as " + email + ". Connect Neighborly so it can keep your saved groups and volunteer shifts on your account?";
