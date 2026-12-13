@@ -634,6 +634,12 @@ def test_neighborly_plans_and_gifts_sync_without_photos(caplog):
             got = f.get("/api/nlog", headers=nb).json()
             assert got["plans"][0]["id"] == "p1" and got["gifts"][0]["amount"] == 25
             assert "photos" not in got["gifts"][0]                                # receipt photos never leave the device
+            tax = {"day": "2026-12-05", "org": "Food bank", "kind": "mileage", "amount": 1.4, "miles": 10, "ein": "12-3456789", "benefit": 5, "ack": True, "note": ""}
+            assert f.put("/api/nlog/gift/g2", json={"data": tax}, headers=nb).status_code == 200
+            g2 = [g for g in f.get("/api/nlog", headers=nb).json()["gifts"] if g["id"] == "g2"][0]
+            assert (g2["miles"], g2["ein"], g2["benefit"], g2["ack"]) == (10, "12-3456789", 5, True)   # tax fields round-trip
+            assert f.put("/api/nlog/shift/s2", json={"data": dict(shift, miles=20)}, headers=nb).status_code == 200
+            assert [s for s in f.get("/api/nlog", headers=nb).json()["shifts"] if s["id"] == "s2"][0]["miles"] == 20
             assert f.put("/api/nlog/visit/v1", json={"data": plan}, headers=nb).status_code == 400   # help visits are not a kind
             assert f.put("/api/nlog/gift/big", json={"data": {"note": "x" * 5000}}, headers=nb).status_code == 413
             assert f.get("/api/nlog", headers=cc).status_code == 403              # other crawler tokens cannot read it
