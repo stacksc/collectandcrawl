@@ -11,6 +11,7 @@ input{width:100%;min-height:48px;padding:0 14px;font:inherit;font-size:17px;font
 input:hover{border-color:#9aa6a6}input:focus{outline:none;border-color:var(--teal);box-shadow:0 0 0 4px #0f5c5c1f}
 button{min-height:48px;padding:0 22px;font:inherit;font-weight:700;font-size:16px;border-radius:12px;border:1.5px solid var(--teal);background:var(--teal);color:#fff;cursor:pointer;margin-top:16px}
 button:hover{background:var(--teal2);border-color:var(--teal2)}button:disabled{opacity:.6;cursor:wait}button.alt{background:#fff;color:var(--teal)}button.alt:hover{background:#edf4f2}
+button.linkbtn{min-height:44px;margin:0;padding:0 6px;border:0;background:none;color:var(--teal);font-weight:600;font-size:14px;text-decoration:underline}button.linkbtn:hover{background:none;color:var(--teal2)}
 a{color:var(--teal)}:focus-visible{outline:3px solid #e0a526;outline-offset:2px}.small{font-size:14px}.err{color:#8f1d1d}.row{display:flex;gap:10px;flex-wrap:wrap}
 </style></head>
 <body><main>
@@ -42,30 +43,62 @@ a{color:var(--teal)}:focus-visible{outline:3px solid #e0a526;outline-offset:2px}
       }).catch(function (x) { b.disabled = false; s.className = "small err"; s.textContent = x.message || "Could not send. Please try again."; });
     };
   }
+  // The pending email is kept on this device for 15 minutes (the life of a code) so that if the phone reloads the page while the person
+  // is in Mail reading the code, they come back to the code box, not the email box. Cleared on success or when they choose another email.
+  var PK = "nb_pending", TTL = 15 * 60 * 1000;
+  function setPending(email) { try { localStorage.setItem(PK, JSON.stringify({ e: email, t: Date.now() })); } catch (x) {} }
+  function clearPending() { try { localStorage.removeItem(PK); } catch (x) {} }
+  function getPending() { try { var p = JSON.parse(localStorage.getItem(PK) || "null"); if (p && p.e && Date.now() - p.t < TTL) return p.e; } catch (x) {} clearPending(); return null; }
+  function intro() { h.textContent = "Keep your log on every device"; m.textContent = "Connect a free account to keep your saved groups and volunteer shifts on all your devices. It is optional: your log works without it."; }
   // Step two: type or paste the 6-digit code from the email. Works inside the app, where a link opened from Mail would finish in Safari instead.
   function codeStep(email) {
-    h.textContent = "Check your email"; m.textContent = "We sent a 6-digit code to " + email + ". Type it here, or copy it from the email and paste it. It works once and expires in 15 minutes.";
+    setPending(email);
+    h.textContent = "Check your email"; m.textContent = "We sent a 6-digit code to " + email + ". Type it here, or tap the suggestion above the keyboard, or copy it from the email and paste it. It works once and expires in 15 minutes.";
     a.textContent = "";
-    var f = el("form"), l = el("label", null, "6-digit code"), i = el("input"), s = el("p", "small"), row = el("div", "row"), go = el("button", null, "Connect"), paste = el("button", "alt", "Paste code"), again = el("button", "alt", "Use a different email");
+    var f = el("form"), l = el("label", null, "6-digit code"), i = el("input"), s = el("p", "small"), row = el("div", "row"), go = el("button", null, "Connect"), paste = el("button", "alt", "Paste code");
+    var more = el("p", "small"), resend = el("button", "linkbtn", "Send a new code"), again = el("button", "linkbtn", "Use a different email");
     l.htmlFor = i.id = "cd"; i.type = "text"; i.inputMode = "numeric"; i.autocomplete = "one-time-code"; i.pattern = "[0-9 \\-]*"; i.maxLength = 24; i.placeholder = "123456"; i.required = true; i.setAttribute("aria-describedby", "cdh");
     i.style.letterSpacing = ".25em"; i.style.fontSize = "24px"; i.style.textAlign = "center";
-    s.id = "cdh"; s.setAttribute("role", "status"); go.type = "submit"; paste.type = "button"; again.type = "button";
-    row.appendChild(go); if (navigator.clipboard && navigator.clipboard.readText) row.appendChild(paste); row.appendChild(again);
-    f.appendChild(l); f.appendChild(i); f.appendChild(row); f.appendChild(s); a.appendChild(f);
+    s.id = "cdh"; s.setAttribute("role", "status"); go.type = "submit"; paste.type = "button"; again.type = resend.type = "button";
+    row.appendChild(go); if (navigator.clipboard && navigator.clipboard.readText) row.appendChild(paste);
+    more.appendChild(resend); more.appendChild(document.createTextNode(" · ")); more.appendChild(again);
+    f.appendChild(l); f.appendChild(i); f.appendChild(row); f.appendChild(s); f.appendChild(more); a.appendChild(f);
+    var busy = false, lastTried = "", timer = null;
     function digits() { return i.value.replace(/\D/g, "").slice(0, 6); }
+    function note(t, bad) { s.className = "small" + (bad ? " err" : ""); s.textContent = t; }
     function send() {
-      var c = digits(); if (c.length !== 6) { s.className = "small err"; s.textContent = "The code has 6 digits."; return; }
-      go.disabled = true; s.className = "small"; s.textContent = "Checking…";
-      post("/api/auth/code", { email: email, code: c }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.detail || "That code did not work."); }); })
-        .then(function () { s.textContent = "Connecting…"; return post("/api/connect", { site: SITE }); })
+      if (busy) return;                                   // a code works once, so never send it twice at the same time
+      var c = digits(); if (c.length !== 6) { note("The code has 6 digits.", true); return; }
+      busy = true; lastTried = c; go.disabled = true; note("Checking…");
+      post("/api/auth/code", { email: email, code: c }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) { var e = new Error(j.detail || "That code did not work."); e.bad = true; throw e; } }); })
+        .then(function () { note("Connecting…"); return post("/api/connect", { site: SITE }); })
         .then(function (r) { if (!r.ok) throw new Error("Signed in, but could not connect. Please try again."); return r.json(); })
-        .then(function (j) { location.href = j.return_to; })
-        .catch(function (x) { go.disabled = false; s.className = "small err"; s.textContent = x.message || "Could not check the code. Please try again."; });
+        .then(function (j) { clearPending(); location.href = j.return_to; })
+        .catch(function (x) {
+          busy = false; go.disabled = false;
+          // Stay on this step whatever happens: keep the digits so they can be fixed, and offer a new code.
+          note((x && x.message && x.bad ? x.message + " Check it, or send a new code." : (x && x.message) || "Could not check the code. Check your connection and try again."), true);
+          i.focus(); try { i.select(); } catch (e2) {}
+        });
     }
     f.onsubmit = function (e) { e.preventDefault(); send(); };
-    i.addEventListener("input", function () { var c = digits(); if (/^[\d\s-]*$/.test(i.value) && c.length === 6 && i.value.replace(/\D/g, "").length === 6) send(); });   // a pasted or autofilled code goes straight in
-    paste.onclick = function () { navigator.clipboard.readText().then(function (t) { i.value = t.trim(); i.dispatchEvent(new Event("input")); i.focus(); }).catch(function () { s.className = "small"; s.textContent = "Could not read the clipboard. Long-press the box and choose Paste."; }); };
-    again.onclick = function () { h.textContent = "Keep your log on every device"; m.textContent = "Connect a free account to keep your saved groups and volunteer shifts on all your devices. It is optional: your log works without it."; form(); };
+    // A full 6-digit code (typed, pasted or autofilled) is sent after a short pause, once per code, so a slow typist or a double event never burns it.
+    i.addEventListener("input", function () {
+      clearTimeout(timer);
+      if (!/^[\d\s-]*$/.test(i.value)) { note("Digits only, please.", true); return; }
+      note("");
+      if (digits().length === 6 && digits() !== lastTried) timer = setTimeout(send, 450);
+    });
+    paste.onclick = function () { navigator.clipboard.readText().then(function (t) { i.value = t.trim(); i.dispatchEvent(new Event("input")); i.focus(); }).catch(function () { note("Could not read the clipboard. Long-press the box and choose Paste."); }); };
+    resend.onclick = function () {
+      resend.disabled = true; note("Sending a new code…");
+      post("/api/auth/request", { email: email, remember: true }).then(function (r) {
+        resend.disabled = false; if (r.status === 429) { note("Too many tries. Please wait a little and try again.", true); return; }
+        if (!r.ok) { note("Could not send a new code. Please try again.", true); return; }
+        i.value = ""; lastTried = ""; setPending(email); note("A new code is on its way. Use the newest email."); i.focus();
+      }).catch(function () { resend.disabled = false; note("Could not send. Check your connection.", true); });
+    };
+    again.onclick = function () { clearPending(); intro(); form(); };
     i.focus();
   }
   function connect(email) {
@@ -76,9 +109,9 @@ a{color:var(--teal)}:focus-visible{outline:3px solid #e0a526;outline-offset:2px}
       go.disabled = true; post("/api/connect", { site: SITE }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (j) { location.href = j.return_to; })
         .catch(function () { go.disabled = false; s.textContent = "Could not connect. Please try again."; });
     };
-    out.onclick = function () { post("/api/auth/logout").then(function () { h.textContent = "Keep your log on every device"; m.textContent = "Connect a free account to keep your saved groups and volunteer shifts on all your devices. It is optional: your log works without it."; form(); }); };
+    out.onclick = function () { post("/api/auth/logout").then(function () { clearPending(); intro(); form(); }); };
   }
-  fetch("/api/me", { credentials: "same-origin" }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (u) { connect(u.email); }).catch(form);
+  fetch("/api/me", { credentials: "same-origin" }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (u) { clearPending(); connect(u.email); }).catch(function () { var p = getPending(); if (p) codeStep(p); else form(); });
 })();
 </script>
 </body></html>
