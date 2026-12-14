@@ -168,6 +168,8 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
 .acct .star{padding:8px 10px;border-radius:10px;background:var(--card)} .acct .star button{padding:5px 10px;font-size:14px}
 .swr{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0;font-size:15px;color:var(--text2);cursor:pointer}
 .sw{position:relative;width:40px;height:23px;flex:none} .sw input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%;margin:0;z-index:2} .sw i{position:absolute;inset:0;border-radius:99px;background:var(--line);transition:background .15s} .sw i::after{content:"";position:absolute;top:3px;left:3px;width:17px;height:17px;border-radius:50%;background:#fff;transition:transform .15s} .sw input:checked+i{background:var(--amber)} .sw input:checked+i::after{transform:translateX(17px);background:var(--on-amber)} .sw input:focus-visible+i{box-shadow:0 0 0 3px color-mix(in srgb,var(--amber) 25%,transparent)}
+  .hh{padding:14px 0 4px} .hhb{border:0 !important;background:transparent !important;box-shadow:none !important;font-family:var(--serif);font-size:19px;font-weight:600;padding:2px 0;color:var(--text)} tr.open .nt{-webkit-line-clamp:unset;display:block} #rows tr{cursor:default}
+  @media(max-width:600px){#tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;margin:0;padding:0 6px;background:var(--bg);border-top:1px solid var(--line);border-bottom:0;box-shadow:0 -2px 8px var(--shadow)} #tabs button{border-radius:0;border-bottom:0;border-top:2px solid transparent;padding:14px 12px} #tabs button[aria-selected=true]{border-top-color:var(--accent)} body{padding-bottom:64px} #addbtn{position:fixed;right:16px;bottom:76px;z-index:31;border-radius:999px;padding:14px 20px;box-shadow:0 4px 14px var(--shadow-lg);font-size:16px}}
   .tabs{overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch} .tabs::-webkit-scrollbar{display:none} .tabs button{white-space:nowrap;flex:none} @media(max-width:600px){.tabs button{padding:10px 12px}}
   .nt{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden} .more{text-align:center;padding:14px} #modebar{display:none !important} #f[hidden]{display:none} #f.less .xtra{display:none} .strip{margin:0 0 12px;color:var(--text2);font-size:16px} .strip b{color:var(--text)} .badge{display:inline-block;margin-left:8px;padding:1px 9px;border:1px solid var(--line-strong);border-radius:4px;font-size:13px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--accent);vertical-align:1px}
   .modebar{display:flex;align-items:center;gap:10px;margin:0 0 14px;font-size:15px;color:var(--muted);flex-wrap:wrap} .seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden} .seg button{background:transparent;color:var(--text2);border-radius:0;padding:7px 14px;font-weight:600;font-size:15px} .seg button[aria-pressed=true]{background:var(--amber);color:var(--on-amber)}
@@ -538,7 +540,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
     }
   }
 
-  var listLimit = 50;
+  var listLimit = 50, collapsedH = {};
   ["q", "fh", "fs"].forEach(function (id) { var e = $(id); if (e) { e.addEventListener("input", function () { listLimit = 50; }, true); e.addEventListener("change", function () { listLimit = 50; }, true); } });
   function render() {
     renderStats(); renderDrafts(); renderCharts(); if (typeof renderHunt === "function") renderHunt();
@@ -547,7 +549,12 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
     $("empty").textContent = items.length ? "No items match your filters." : "Nothing here yet. Add your first item above.";
     bsel = bsel || {}; var live = {}; items.forEach(function (i) { live[i.id] = 1; }); Object.keys(bsel).forEach(function (k) { if (!live[k]) delete bsel[k]; });
     var sorted = list.sort(function (a, b) { return a.name.localeCompare(b.name); });
+    var grouped = items.length > 30 && !$("fh").value;
+    if (grouped) sorted = sorted.sort(function (a, b) { return (HOBBIES[a.hobby] || "Other").localeCompare(HOBBIES[b.hobby] || "Other") || a.name.localeCompare(b.name); });
+    var lastH = null;
     sorted.slice(0, listLimit).forEach(function (i) {
+      if (grouped && i.hobby !== lastH) { lastH = i.hobby; (function (h) { var n = sorted.filter(function (x) { return x.hobby === h; }).length, hr = document.createElement("tr"), hc = el("td", "hh"); hc.colSpan = 10; var hb = el("button", "ghost hhb", (collapsedH[h] ? "\u25b8 " : "\u25be ") + (HOBBIES[h] || "Other") + " (" + n + ")"); hb.type = "button"; hb.setAttribute("aria-expanded", String(!collapsedH[h])); hb.onclick = function () { collapsedH[h] = !collapsedH[h]; render(); }; hc.appendChild(hb); hr.appendChild(hc); body.appendChild(hr); })(i.hobby); }
+      if (grouped && collapsedH[i.hobby]) return;
       var tr = document.createElement("tr");
       var ck = el("td"), cx = el("input"); cx.type = "checkbox"; cx.checked = !!bsel[i.id]; cx.setAttribute("aria-label", "Tick " + i.name); cx.onchange = function () { if (cx.checked) bsel[i.id] = 1; else delete bsel[i.id]; bulkBar(list); }; ck.appendChild(cx); tr.appendChild(ck);
       var ph = el("td"); ph.style.width = "64px";
@@ -564,7 +571,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
       if (i.cat && i.cat.length) { var cp = el("div", null, i.cat.join(" \u203A ")); cp.style.cssText = "margin:2px 0 0;font-size:13px;color:var(--accent);opacity:.85"; t.appendChild(cp); }
       if (i.detail) { var d1 = el("div", null, i.detail); d1.style.cssText = "margin:2px 0 0;font-size:14px;color:var(--muted)"; t.appendChild(d1); }
       if (i.notes) { var d2 = el("div", "nt", i.notes); d2.title = i.notes; d2.style.cssText = "margin:2px 0 0;font-size:14px;color:var(--placeholder)"; t.appendChild(d2); }
-      tr.appendChild(t);
+      tr.appendChild(t); if (i.notes) { tr.style.cursor = "pointer"; tr.onclick = function (e) { if (e.target.closest("button,input,a,.mn")) return; tr.classList.toggle("open"); }; }
       tr.appendChild(el("td", "hide", HOBBIES[i.hobby] || "Other"));
       tr.appendChild(el("td", "hide", i.cond || "–"));
       tr.appendChild(el("td", "num", String(i.qty || 1)));
@@ -681,6 +688,9 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
     if (!n) return;
     bbar.appendChild(el("b", null, n + " ticked"));
     var clr = el("button", "ghost sm", "Clear"); clr.type = "button"; clr.onclick = function () { bsel = {}; render(); }; bbar.appendChild(clr);
+    var setSt2 = function (st) { items.forEach(function (i) { if (bsel[i.id]) i.status = st; }); items = items.slice(); save(); render(); };
+    var mvs = Object.keys(HOBBIES).map(function (h) { return ["Move to " + HOBBIES[h], function () { items.forEach(function (i) { if (bsel[i.id]) i.hobby = h; }); items = items.slice(); save(); render(); }]; });
+    bbar.appendChild(mkMenu("Change\u2026", [["Mark as owned", function () { setSt2("own"); }], ["Mark as wanted", function () { setSt2("want"); }]].concat(mvs)));
     var del = el("button", "danger sm", "Delete " + n + " ticked"); del.type = "button";
     del.onclick = function () {
       var gone = items.filter(function (i) { return bsel[i.id]; }), np = gone.reduce(function (a, i) { return a + i.photos.length; }, 0);
@@ -1147,6 +1157,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
       var who = el("div", "who"); who.appendChild(el("b", null, meta.email)); var pbd = el("span", "badge"); pbd.id = "planbadge"; pbd.hidden = true; who.lastChild.appendChild(pbd); var st = el("span", "st"); st.id = "acst"; st.textContent = "Signed in"; who.appendChild(st); a.appendChild(who);
       var b1 = el("button", "sm", "Sync now"); b1.onclick = doSync; a.appendChild(b1);
       a.appendChild(mkMenu("Account", (isAdmin ? [["Admin dashboard", function () { location.href = "/admin"; }]] : []).concat([
+        ["Settings & starred shows", function () { setShown = !setShown; setOpen = setShown; drawSettings(); if (setShown) $("acct2").scrollIntoView({ behavior: "smooth", block: "start" }); }],
         ["Sign out", function () { api("/api/auth/logout", "POST", {}).catch(function () {}).then(resetSession); }],
         ["Sign out everywhere", function () { ask("Sign out of all devices and disconnect every crawler site?", "Sign out everywhere", function () { api("/api/auth/logout-all", "POST", {}).catch(function () {}).then(resetSession); }); }],
         ["Delete account", function () { ask("Delete your account and the copy of your list on the server? Items on this device stay.", "Delete account", function () { api("/api/account", "DELETE").then(resetSession); }); }, true]])));
@@ -1165,9 +1176,9 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
       var st2 = el("span", "st"); st2.id = "acst"; a.appendChild(st2);
     }
   }
-  var setOpen = false;
+  var setOpen = false, setShown = false;
   function drawSettings() {
-    var a = $("acct2"); a.textContent = ""; a.hidden = !meta.email; if (!meta.email) return;
+    var a = $("acct2"); a.textContent = ""; a.hidden = !meta.email || !setShown; if (!meta.email) return;
     var hd = el("button", "sethd"); hd.type = "button"; hd.setAttribute("aria-expanded", String(setOpen));
     var left = el("span"); left.appendChild(document.createTextNode("Settings & starred shows")); var sum = el("small"); left.appendChild(sum); hd.appendChild(left); hd.appendChild(el("i", "chev")); a.appendChild(hd);
     var body = el("div", "setbody"); body.hidden = !setOpen; a.appendChild(body);
