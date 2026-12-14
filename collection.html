@@ -11,6 +11,10 @@
   .visit{background:#111827;border:1px solid #3a3f4d;border-radius:14px;padding:14px 16px;margin-top:10px} .visit .top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start} .visit b{font-size:16px} .visit small{display:block;color:#bcbcc6;font-size:15px;margin-top:2px}
   .visit .stars{color:#fbbf24;letter-spacing:2px;white-space:nowrap} .visit .note{margin:8px 0 0;color:#e4e4e7;font-size:15px;white-space:pre-wrap} .visit .vedit{display:grid;gap:8px;margin-top:10px} .visit .vedit[hidden]{display:none}
   @media (max-width:640px){#cmap{height:260px} .visit .vedit input,.visit .vedit select,.visit .vedit textarea{font-size:16px}}
+  body.so #modebar, body.so #tabs, body.so #remind, body.so #pane-calc, body.so #pane-crawls, body.so #pane-work, body.so #pane-inv, body.so #acct2, body.so #plan, body.so .note { display:none !important; }
+  #gate { display:none; } body.so #gate { display:block; }
+  #gate h2 { margin:0 0 6px; font-size:19px; } #gate p { margin:6px 0; color:#d4d4d8; } #gate ul { margin:8px 0 0; padding-left:20px; color:#d4d4d8; } #gate li { margin:3px 0; }
+  #plan b { color:var(--amber); } #plan .cmp2 { display:block; margin-top:4px; color:#d4d4d8; font-size:14px; }
 </style>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -19,7 +23,7 @@
 <meta name="apple-mobile-web-app-title" content="Collect & Crawl"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <script>if("serviceWorker"in navigator)addEventListener("load",function(){navigator.serviceWorker.register("/sw.js").catch(function(){})});</script>
 <title>My collection | Collect &amp; Crawl</title>
-<meta name="description" content="Keep track of what you collect and what you want. Stored only in your browser: no accounts, nothing uploaded." />
+<meta name="description" content="Keep track of what you collect and what you want. Free account for up to 15 items; paid for unlimited. No ads, no trackers." />
 <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 <style>
   :root { --bg:#0b0f17; --amber:#fbbf24; --muted:#a1a1aa; --line:#3f3f46; --card:#111827; }
@@ -216,14 +220,18 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
   .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 </style>
 </head>
-<body>
+<body class="so">
 <div class="wrap" role="main">
   <div class="top"><a class="home" href="/">Collect <span>&amp;</span> Crawl</a><nav class="tnav" aria-label="Site"><a href="/">All crawlers</a><a href="/trip">Plan a trip</a><a href="/record">Record a trip</a></nav></div>
   <h1>My collection</h1>
-  <p class="sub">What you own and what you're hunting, across every hobby. It stays on this device unless you sign in to sync it across your devices.</p>
+  <p class="sub">What you own and what you're hunting, across every hobby. It lives in your account, so it follows you to every device.</p>
 
   <div id="acct" class="acct"></div>
   <div id="acct2" class="acct" hidden></div>
+  <div id="gate" class="acct"><h2>Create a free account to start your collection</h2>
+    <p>Enter your email above (or use a passkey). We send a sign-in link or code; no password to remember.</p>
+    <ul><li><b>Free:</b> keep up to 15 items, synced to every device. Event listings, Plan a trip and Record a trip need no account.</li><li><b>Paid:</b> the same, with no item limit. Ask us if you want it.</li></ul></div>
+  <div id="plan" class="acct" hidden></div>
   <div id="remind" hidden></div>
   <div id="modebar" class="modebar"></div>
   <div id="tabs" class="tabs" role="tablist" aria-label="Sections"></div>
@@ -282,7 +290,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
   <div class="empty" id="empty" hidden>Nothing here yet. Add your first item above.</div>
   </div>
 
-  <p class="note">Privacy: without an account this page keeps your items and photos only in this browser and sends them nowhere. Clearing your browser data erases them, so use “Back up (with photos)”. Signed in, your items and photos also sync to your account (see <a href="/privacy">how it works &amp; privacy</a>). On iPhone, adding this page to your Home Screen helps stop Safari from clearing it. To move to another device, export here and import there.</p>
+  <p class="note">Privacy: your items and photos are saved to your account and kept on this device so the page works offline. Clearing your browser data does not remove them from your account, and “Back up (with photos)” makes a copy you keep. No ads and no trackers (see <a href="/privacy">how it works &amp; privacy</a>). On iPhone, adding this page to your Home Screen helps stop Safari from clearing it. To use another device, sign in there.</p>
 </div>
 <div id="box" hidden role="dialog" aria-modal="true" aria-label="Photos"><button type="button" id="boxx" class="ghost">Close ✕</button><div id="boxin"></div></div>
 <script src="/leaflet/leaflet.js"></script>
@@ -708,6 +716,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
     var sn = parseInt($("signers").value, 10);
     if (sn >= 1 && sn <= 10) rec.signers = sn;
     if (!rec.name) return;
+    if (!editing && planInfo.cap != null && items.filter(function (x) { return x.id.indexOf("log_") !== 0; }).length >= planInfo.cap) { notify(UPGRADE() + " Your existing items stay as they are."); return; }
     var reNote = "", wasEdit = !!editing, wasDraft = !!(editing && items.some(function (x) { return x.id === editing && x.draft; })), keep = { hobby: rec.hobby, status: rec.status, cond: rec.cond };
     rec.photos = staged.map(function (p) { return p.id; });
     var writes = staged.filter(function (p) { return p.isNew; }).map(function (p) { return putPhoto(p.id, p.blob); });
@@ -1004,7 +1013,8 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
     logs.forEach(function (x) { lseen[x.id] = 1; var h = JSON.stringify(x); if (meta.lh[x.id] !== h) out.push({ id: x.id, updated: now, data: x }); });
     Object.keys(meta.lh).forEach(function (id) { if (!lseen[id]) out.push({ id: id, updated: now, deleted: true }); });
     return api("/api/sync", "POST", { since: meta.since, items: out }).then(function (r) {
-      var got = {};
+      var got = {}; (r.rejected || []).forEach(function (id) { got[id] = 1; });   // over the free limit: keep on this device, retry later, never mark as synced
+      planInfo.rej = (r.rejected || []).length; takePlan(r);
       r.items.forEach(function (ri) {
         got[ri.id] = 1;
         if (ri.id.indexOf("log_") === 0) {
@@ -1022,7 +1032,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
       out.forEach(function (o) { if (o.id.indexOf("log_") === 0) { if (!got[o.id]) { if (o.deleted) delete meta.lh[o.id]; else meta.lh[o.id] = JSON.stringify(o.data); } return; } if (got[o.id]) return; if (o.deleted) delete meta.h[o.id]; else { var m = items.filter(function (x) { return x.id === o.id; })[0]; if (m) meta.h[o.id] = hash(m); } });
       meta.since = r.srv; saveMeta();
       try { localStorage.setItem(KEY, JSON.stringify(items)); localStorage.setItem(LK, JSON.stringify(logs)); } catch (e) {}
-      render(); renderShows(); setSt("Synced " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + "."); return syncPhotos();
+      render(); renderShows(); setSt(planInfo.rej ? UPGRADE() : "Synced " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + "."); return syncPhotos();
     }).catch(function (e) {
       if (e.status === 401) { meta.email = null; saveMeta(); drawAcct(); setSt("You were signed out. Sign in again to keep syncing."); }
       else setSt("Couldn't sync: " + e.message + ". Your data is safe on this device.");
@@ -1102,7 +1112,18 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
   $("morebtn").onclick = function (ev) { ev.stopPropagation(); $("moremn").classList.toggle("open"); };
   function resetSession() { meta.email = null; meta.since = 0; meta.h = {}; meta.up = {}; saveMeta(); drawAcct(); }
   var isAdmin = false;
+  var planInfo = { plan: "free", cap: null, count: 0, rej: 0 };
+  var UPGRADE = function () { return "Free accounts keep up to " + planInfo.cap + " items. Upgrade to add more."; };
+  function drawPlan() {
+    var p = $("plan"); p.textContent = ""; p.hidden = !meta.email;
+    if (!meta.email) return;
+    if (planInfo.cap == null) { var l = el("div"); l.appendChild(el("b", null, "Paid plan")); l.appendChild(document.createTextNode(": no item limit. " + planInfo.count + " item" + (planInfo.count === 1 ? "" : "s") + " saved.")); p.appendChild(l); return; }
+    var l2 = el("div"); l2.appendChild(el("b", null, "Free plan")); l2.appendChild(document.createTextNode(": " + planInfo.count + " of " + planInfo.cap + " items used.")); p.appendChild(l2);
+    if (planInfo.count >= planInfo.cap || planInfo.rej) { var m = el("span", "cmp2", UPGRADE() + (planInfo.rej ? " " + planInfo.rej + " item" + (planInfo.rej === 1 ? "" : "s") + " on this device " + (planInfo.rej === 1 ? "is" : "are") + " not synced yet." : "") + " Your existing items stay as they are."); p.appendChild(m); var a = el("a", null, "Ask about upgrading"); a.href = "/feedback"; m.appendChild(document.createTextNode(" ")); m.appendChild(a); }
+  }
+  function takePlan(r) { if (r && r.plan) { planInfo.plan = r.plan; planInfo.cap = r.cap == null ? null : r.cap; planInfo.count = r.count || 0; } drawPlan(); }
   function drawAcct() {
+    document.body.classList.toggle("so", !meta.email);
     var a = $("acct"); a.textContent = "";
     if (meta.email) {
       a.appendChild(el("div", "av", meta.email.charAt(0).toUpperCase()));
@@ -1662,9 +1683,9 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
     ok.onclick = function () { var p = num(pr.querySelector("input").value); i.status = "own"; if (p != null) i.paid = p; i.added = stamp(); save(); schedule(); close(); render(); };
     row.appendChild(c); row.appendChild(ok); box.appendChild(row); m.appendChild(box); document.body.appendChild(m); pr.querySelector("input").focus();
   }
-  var _draw = drawAcct; drawAcct = function () { _draw(); drawSettings(); };
+  var _draw = drawAcct; drawAcct = function () { _draw(); drawSettings(); drawPlan(); };
   drawAcct();
-  api("/api/me", "GET").then(function (m) { api("/api/prefs", "GET").then(function (p) { if (p.mode && p.mode !== mode) setMode(p.mode, false, true); }).catch(function () {}); meta.email = m.email; aiOn = !!m.ai;  isAdmin = !!m.admin; saveMeta(); drawAcct(); showIdent(); renderDrafts(); doSync(); if (tab === "crawls") renderCrawls(); }).catch(function (e) { if (e.status === 401 && meta.email) { meta.email = null; saveMeta(); drawAcct(); } });
+  api("/api/me", "GET").then(function (m) { takePlan(m); api("/api/prefs", "GET").then(function (p) { if (p.mode && p.mode !== mode) setMode(p.mode, false, true); }).catch(function () {}); meta.email = m.email; aiOn = !!m.ai;  isAdmin = !!m.admin; saveMeta(); drawAcct(); showIdent(); renderDrafts(); doSync(); if (tab === "crawls") renderCrawls(); }).catch(function (e) { if (e.status === 401 && meta.email) { meta.email = null; saveMeta(); drawAcct(); } });
   ['hobby', 'status', 'fh', 'fs'].forEach(function (id) { skin($(id)); });
   renderModebar(); renderTabs();
   render();

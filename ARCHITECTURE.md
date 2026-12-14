@@ -4,7 +4,7 @@ Three separate apps. They share nothing except what is listed here.
 
 | App | Where | Holds | Login |
 |---|---|---|---|
-| **Hub** (this repo) | collectandcrawl.cloud | Accounts, collection, stars, visits ("My crawls"), **My volunteering** | Email link or passkey, cookie session |
+| **Hub** (this repo) | collectandcrawl.cloud | Accounts and plan (free or paid), collection, stars, visits ("My crawls"), **My volunteering** | Email link or passkey, cookie session |
 | **Neighborly** | neighborly.help | Public listings only. A person's own log lives in *their browser* | None |
 | **Volunteer Journal** | volunteer-journal.fly.dev | The owner's private hours, gifts, receipt photos | One password |
 
@@ -19,6 +19,15 @@ Three separate apps. They share nothing except what is listed here.
 - **Hub pages**: Neighborly entries are kept out of My collection and My crawls and shown only at `/volunteering`.
 - **Journal -> hub**: the hub admin tab reads totals only, from `JOURNAL_URL/api/summary`, with a separate `JOURNAL_STATUS_TOKEN`. No entries, no photos.
 - **Front door** (`/`) never links to Neighborly or the journal. A test enforces it.
+
+## Plans (hub)
+
+- Every account has `users.plan`: `free` (default) or `paid`. There is no billing yet. The owner sets it by hand: Admin > Overview > "Set a plan" (`POST /api/admin/plan`, admin browser session only; site tokens get 403 and no other route takes a plan).
+- The one paid feature is the collection size. Free accounts keep up to `FREE_ITEM_CAP` (default 15) collection items; paid accounts have no cap (only `MAX_ITEMS`). Show logs (`log_` ids) share the `items` table but do not count. Stars, My crawls, My volunteering, reminders, digest, photos and photo identify are not limited by plan.
+- Enforced in `POST /api/sync`. Edits and deletes always work. A new item over the cap is skipped (not an error) and its id returned in `rejected`, with `plan`, `cap`, `count` and a plain message. Nothing is ever hidden or deleted when a plan is downgraded.
+- `GET /api/me` returns `plan`, `cap` (null if paid) and `count`.
+- The collection page needs an account: signed-out visitors see a "create a free account" panel, signed-in free users see "X of 15 items used", and at the cap the add form shows "Free accounts keep up to 15 items. Upgrade to add more." Rejected items stay on the device and retry on later syncs.
+- Basic event listings, Plan a trip and Record a trip need no account.
 
 ## Site tokens (hub)
 

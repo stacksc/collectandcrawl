@@ -696,3 +696,93 @@ def test_neighborly_code_is_cancelled_after_five_wrong_tries_and_stays_on_the_ne
         with caplog.at_level(logging.WARNING, logger="hub"):
             c.post("/api/auth/request", json={"email": "code3@x.co"})
         assert "code " not in caplog.text.split("code3@x.co")[-1]                                                   # the main sign-in is unchanged: link only
+
+
+# ───────────── paid plan: free accounts keep up to FREE_ITEM_CAP items ─────────────
+def _fresh():
+    main._hits.clear()  # the suite logs in many times from one address
+
+def _put(c, ids, t=1):
+    return c.post("/api/sync", json={"since": 0, "items": [{"id": i, "updated": t, "data": {"name": i}} for i in ids]})
+
+def _set_plan(email, plan):
+    with main.db() as d:
+        d.execute("UPDATE users SET plan=? WHERE email=?", (plan, email))
+
+def test_free_cap_at_the_limit_and_over(caplog, monkeypatch):
+    _fresh()
+    monkeypatch.setattr(main, "FREE_ITEM_CAP", 3)
+    with TestClient(main.app) as c:
+        login(c, caplog, "free1@x.co")
+        me = c.get("/api/me").json()
+        assert me["plan"] == "free" and me["cap"] == 3 and me["count"] == 0
+        r = _put(c, ["a1", "a2", "a3"]).json()
+        assert r["rejected"] == [] and r["count"] == 3
+        r = _put(c, ["a4"]).json()                       # over the limit: skipped, not an error
+        assert r["rejected"] == ["a4"] and "Upgrade" in r["message"] and r["count"] == 3
+        assert "a4" not in {i["id"] for i in c.post("/api/sync", json={"since": 0}).json()["items"]}
+        r = c.post("/api/sync", json={"items": [{"id": "a1", "updated": 9, "data": {"name": "edited"}}]}).json()   # edits still work
+        assert r["rejected"] == []
+        r = c.post("/api/sync", json={"items": [{"id": "a2", "updated": 9, "deleted": True}, {"id": "a5", "updated": 9, "data": {"name": "n"}}]}).json()
+        assert r["rejected"] == [] and r["count"] == 3      # a delete frees a slot in the same batch
+        assert c.get("/api/me").json()["count"] == 3
+        r = c.post("/api/sync", json={"items": [{"id": "log_1", "updated": 9, "data": {"kind": "show"}}]}).json()     # show logs are not collection items
+        assert r["rejected"] == []
+
+def test_over_the_cap_keeps_everything(caplog, monkeypatch):
+    _fresh()
+    with TestClient(main.app) as c:
+        login(c, caplog, "paid1@x.co")
+        _set_plan("paid1@x.co", "paid")
+        assert c.get("/api/me").json()["cap"] is None
+        assert _put(c, ["p%d" % i for i in range(20)]).json()["rejected"] == []
+        _set_plan("paid1@x.co", "free")                   # downgrade: nothing is hidden or deleted
+        r = _put(c, ["p20"], t=2).json()
+        assert r["rejected"] == ["p20"]
+        got = c.post("/api/sync", json={"since": 0}).json()["items"]
+        assert len([i for i in got if not i["deleted"]]) == 20
+        assert c.post("/api/sync", json={"items": [{"id": "p0", "updated": 9, "data": {"name": "kept"}}]}).json()["rejected"] == []
+
+def test_paid_user_has_no_cap(caplog, monkeypatch):
+    _fresh()
+    monkeypatch.setattr(main, "FREE_ITEM_CAP", 2)
+    with TestClient(main.app) as c:
+        login(c, caplog, "paid2@x.co")
+        _set_plan("paid2@x.co", "paid")
+        r = _put(c, ["q%d" % i for i in range(10)]).json()
+        assert r["rejected"] == [] and r["count"] == 10 and r["plan"] == "paid"
+
+def test_only_an_admin_session_can_set_a_plan_and_a_token_cannot(caplog, monkeypatch):
+    _fresh()
+    with TestClient(main.app) as c, TestClient(main.app) as owner:
+        login(c, caplog, "user1@x.co")
+        origin = {"origin": "http://testserver"}
+        assert c.post("/api/admin/plan", json={"email": "user1@x.co", "plan": "paid"}, headers=origin).status_code == 403   # not an admin
+        assert c.get("/api/me").json()["plan"] == "free"
+        tok = c.post("/api/connect", json={"site": "neighborly.help"}, headers=origin).json()["token"]
+        with TestClient(main.app) as t:
+            h = {"authorization": "Bearer " + tok}
+            assert t.post("/api/admin/plan", json={"email": "user1@x.co", "plan": "paid"}, headers=h).status_code == 403
+            assert t.put("/api/stars/neighborly.help:1", json={"site": "neighborly.help", "name": "x", "plan": "paid"}, headers=h).status_code in (200, 422)
+            assert t.get("/api/me", headers=h).status_code == 403
+        assert c.get("/api/me").json()["plan"] == "free"
+        monkeypatch.setattr(main, "ADMIN_EMAILS", {"boss@x.co"})
+        login(owner, caplog, "boss@x.co")
+        assert owner.post("/api/admin/plan", json={"email": "user1@x.co", "plan": "gold"}, headers=origin).status_code == 400
+        assert owner.post("/api/admin/plan", json={"email": "nobody@x.co", "plan": "paid"}, headers=origin).status_code == 404
+        assert owner.post("/api/admin/plan", json={"email": "USER1@x.co", "plan": "paid"}, headers=origin).status_code == 200
+        assert c.get("/api/me").json()["plan"] == "paid"
+        otok = owner.post("/api/connect", json={"site": "cardcrawl.cloud"}, headers=origin).json()["token"]      # even the admin's own site token cannot
+        with TestClient(main.app) as t2:
+            assert t2.post("/api/admin/plan", json={"email": "user1@x.co", "plan": "free"}, headers={"authorization": "Bearer " + otok, **origin}).status_code == 403
+        assert c.get("/api/me").json()["plan"] == "paid"
+
+
+def test_collection_page_asks_for_an_account_and_shows_the_limit_and_admin_has_the_plan_box():
+    main._hits.clear()
+    with TestClient(main.app) as c:
+        page = c.get("/collection.html").text
+        assert 'class="so"' in page and "Create a free account to start your collection" in page and "Upgrade to add more" in page
+        assert "/api/admin/plan" in open(os.path.join(os.path.dirname(main.__file__), "..", "admin.html")).read()
+        home = c.get("/").text.lower()
+        assert "neighborly" not in home and "volunteer-journal" not in home

@@ -61,9 +61,18 @@ function chart(title,sub,a){var c=el("div","card"),h=el("h2",null,title);h.appen
 function pill(on,t){return el("span","pill "+(on?"ok":"off"),t)}
 function tabs(){["overview","data","suggest","feedback","neighborly"].forEach(function(k){document.getElementById("tab-"+k).onclick=function(){show(k)}})}
 function show(k){["overview","data","suggest","feedback","neighborly"].forEach(function(x){document.getElementById("p-"+x).hidden=x!==k;document.getElementById("tab-"+x).setAttribute("aria-selected",String(x===k))});history.replaceState(null,"","#"+k)}
+function plans(o){
+  var c=el("div","card");c.appendChild(el("h2",null,"Set a plan"));
+  var e=el("input");e.type="email";e.placeholder="person@example.com";e.setAttribute("aria-label","Account email");e.style.cssText="background:#0b0f17;color:#f4f4f5;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:inherit;font-size:14px;margin-right:8px";
+  var sel=el("select");sel.setAttribute("aria-label","Plan");["free","paid"].forEach(function(p){var x=el("option",null,p);x.value=p;sel.appendChild(x)});sel.style.cssText=e.style.cssText;
+  var b=el("button","pr","Save plan"),r=el("p","bknote");r.setAttribute("role","status");
+  b.onclick=function(){b.disabled=true;r.textContent="";fetch("/api/admin/plan",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:e.value,plan:sel.value})}).then(function(x){return x.json().then(function(j){r.textContent=x.ok?"Saved: "+e.value+" is now "+j.plan+".":(typeof j.detail==="string"?j.detail:"Couldn't save.")})}).catch(function(){r.textContent="Couldn't save."}).then(function(){b.disabled=false})};
+  c.appendChild(e);c.appendChild(sel);c.appendChild(b);c.appendChild(r);o.appendChild(c)}
 function overview(d,o){
   o.appendChild(group("People",[tile(d.users,"accounts"),tile(d.new_7d,"new this week"),tile(d.active_sessions,"signed in now"),tile(d.passkey_users,"use a passkey")]));
   o.appendChild(group("Collections",[tile(d.with_items,"accounts with items"),tile(d.items,"items synced"),tile(d.photos,"photos ("+d.photo_mb+" MB)")]));
+  o.appendChild(group("Plans",[tile(d.paid_users,"paid accounts"),tile(d.users-d.paid_users,"free accounts")]));
+  plans(o);
   o.appendChild(group("Community",[tile(d.stars,"starred shows & places"),tile(d.meetups,"active meetups"),tile(d.reminders,"reminders on"),tile(d.reported,"hidden by reports")]));
   visitors(o);
   o.appendChild(el("div","grp","Trends"));

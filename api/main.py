@@ -53,6 +53,8 @@ SESSION_TTL = 180 * 24 * 3600  # "remember me": sliding, renewed on use
 SHORT_TTL = 24 * 3600          # shared computer: one day, browser-session cookie
 SITES = ["cardcrawl.cloud", "recordcrawl.cloud", "bladecrawl.cloud", "coincrawl.cloud", "comiccrawl.cloud", "hauntings.cloud", "neighborly.help"]
 MAX_ITEMS = 3000
+FREE_ITEM_CAP = int(os.getenv("FREE_ITEM_CAP", "15"))   # collection items a free account may keep; paid accounts have no cap (only MAX_ITEMS)
+PLANS = ("free", "paid")
 MAX_ITEM_BYTES = 4000
 
 log = logging.getLogger("hub")
@@ -107,7 +109,7 @@ def db():
 
 
 SCHEMA = """
-CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, email TEXT UNIQUE NOT NULL, created INTEGER NOT NULL, srv INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, email TEXT UNIQUE NOT NULL, created INTEGER NOT NULL, srv INTEGER NOT NULL DEFAULT 0, plan TEXT NOT NULL DEFAULT 'free');
 CREATE TABLE IF NOT EXISTS codes (email TEXT PRIMARY KEY, code_hash TEXT NOT NULL, expires INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0, remember INTEGER NOT NULL DEFAULT 1);
 CREATE TABLE IF NOT EXISTS links (token_hash TEXT PRIMARY KEY, email TEXT NOT NULL, expires INTEGER NOT NULL, remember INTEGER NOT NULL DEFAULT 1);
 CREATE TABLE IF NOT EXISTS api_tokens (token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, site TEXT NOT NULL, created INTEGER NOT NULL, expires INTEGER NOT NULL);
@@ -144,7 +146,7 @@ CREATE INDEX IF NOT EXISTS items_srv ON items(user_id, srv);
 def _init() -> None:
     with db() as c:
         c.executescript(SCHEMA)
-        for ddl in ("ALTER TABLE links ADD COLUMN remember INTEGER NOT NULL DEFAULT 1", "ALTER TABLE sessions ADD COLUMN ttl INTEGER NOT NULL DEFAULT 15552000"):
+        for ddl in ("ALTER TABLE links ADD COLUMN remember INTEGER NOT NULL DEFAULT 1", "ALTER TABLE sessions ADD COLUMN ttl INTEGER NOT NULL DEFAULT 15552000", "ALTER TABLE users ADD COLUMN plan TEXT NOT NULL DEFAULT 'free'"):
             try:
                 c.execute(ddl)
             except sqlite3.OperationalError:
@@ -397,10 +399,26 @@ async def verify(req: Request):
     return resp
 
 
+def item_cap(u) -> int | None:
+    """Collection items this account may keep. None = no cap beyond MAX_ITEMS (paid)."""
+    return None if u["plan"] == "paid" else FREE_ITEM_CAP
+
+
+def item_count(c, uid: int) -> int:
+    """Live collection items. Show logs (ids starting log_) share the table but are not collection items."""
+    return c.execute("SELECT COUNT(*) n FROM items WHERE user_id=? AND deleted=0 AND id NOT LIKE 'log\\_%' ESCAPE '\\'", (uid,)).fetchone()["n"]
+
+
+UPGRADE_MSG = "Free accounts keep up to {cap} items. Upgrade to add more."
+
+
 @app.get("/api/me")
 def me(req: Request, resp: Response):
     u = current_user(req, resp)
-    return {"email": u["email"], "ai": bool(ANTHROPIC_API_KEY), "admin": u["email"].lower() in ADMIN_EMAILS}
+    with db() as c:
+        count = item_count(c, u["id"])
+    return {"email": u["email"], "ai": bool(ANTHROPIC_API_KEY), "admin": u["email"].lower() in ADMIN_EMAILS,
+            "plan": u["plan"], "cap": item_cap(u), "count": count}
 
 
 @app.post("/api/auth/logout-all")
@@ -1033,7 +1051,7 @@ def admin_stats(req: Request, resp: Response):
             "active_sessions": one("SELECT COUNT(DISTINCT user_id) FROM sessions WHERE expires>?", now()),
             "with_items": one("SELECT COUNT(DISTINCT user_id) FROM items WHERE deleted=0"), "items": one("SELECT COUNT(*) FROM items WHERE deleted=0"),
             "photos": one("SELECT COUNT(*) FROM photos"), "photo_mb": round(one("SELECT COALESCE(SUM(size),0) FROM photos") / 1e6, 1),
-            "passkey_users": one("SELECT COUNT(DISTINCT user_id) FROM passkeys"), "meetups": one("SELECT COUNT(*) FROM meetups WHERE expires>?", now()), "reminders": one("SELECT COUNT(*) FROM reminders WHERE enabled=1"), "reported": one("SELECT COUNT(*) FROM meetups WHERE hidden=1"), "stars": one("SELECT COUNT(*) FROM stars"),
+            "passkey_users": one("SELECT COUNT(DISTINCT user_id) FROM passkeys"), "meetups": one("SELECT COUNT(*) FROM meetups WHERE expires>?", now()), "reminders": one("SELECT COUNT(*) FROM reminders WHERE enabled=1"), "reported": one("SELECT COUNT(*) FROM meetups WHERE hidden=1"), "stars": one("SELECT COUNT(*) FROM stars"), "paid_users": one("SELECT COUNT(*) FROM users WHERE plan='paid'"),
             "connected": {r["site"]: r["n"] for r in c.execute("SELECT site, COUNT(*) n FROM api_tokens WHERE expires>? GROUP BY site", (now(),))},
             "signups": [{"day": day(now() - i * 86400), "n": signups.get(day(now() - i * 86400), 0)} for i in range(29, -1, -1)],
             "ai": [{"day": day(now() - i * 86400), "n": ai.get(day(now() - i * 86400), 0)} for i in range(13, -1, -1)],
@@ -1045,6 +1063,24 @@ def admin_stats(req: Request, resp: Response):
     except Exception:
         out["last_backup"] = None
     return out
+
+
+class PlanIn(BaseModel):
+    email: str = Field(max_length=200)
+    plan: str
+
+
+@app.post("/api/admin/plan")
+def admin_set_plan(body: PlanIn, req: Request, resp: Response):
+    """Set a user's plan by hand. Admin browser session only: site tokens are refused by require_admin and no other route takes a plan."""
+    same_origin(req)
+    require_admin(req, resp)
+    if body.plan not in PLANS:
+        raise HTTPException(400, "Plan must be free or paid")
+    with db() as c:
+        if not c.execute("UPDATE users SET plan=? WHERE email=?", (body.plan, body.email.strip().lower())).rowcount:
+            raise HTTPException(404, "No account with that email")
+    return {"ok": True, "plan": body.plan}
 
 
 # ───────────── show meetups: "going" and "bringing for trade" (no messaging, no links, anonymous display names) ─────────────
@@ -1593,6 +1629,9 @@ def sync(body: SyncIn, req: Request, resp: Response):
     with db() as c:
         srv = c.execute("SELECT srv FROM users WHERE id=?", (u["id"],)).fetchone()["srv"]
         total = c.execute("SELECT COUNT(*) n FROM items WHERE user_id=? AND deleted=0", (u["id"],)).fetchone()["n"]
+        cap = item_cap(u)
+        mine = item_count(c, u["id"])
+        rejected: list[str] = []
         for it in body.items:
             data = None
             if not it.deleted:
@@ -1605,10 +1644,19 @@ def sync(body: SyncIn, req: Request, resp: Response):
             cur = c.execute("SELECT updated, deleted FROM items WHERE user_id=? AND id=?", (u["id"], it.id)).fetchone()
             if cur and cur["updated"] >= it.updated:
                 continue  # server copy is newer or the same
-            if not cur and not it.deleted:
+            is_log = it.id.startswith("log_")
+            adding = not it.deleted and (not cur or bool(cur["deleted"]))
+            if adding:
+                if cap is not None and not is_log and mine >= cap:
+                    rejected.append(it.id)      # free account at its limit: existing items are untouched, new ones wait on the device
+                    continue
                 if total >= MAX_ITEMS:
                     raise HTTPException(413, "Item limit reached")
                 total += 1
+                mine += 0 if is_log else 1
+            elif it.deleted and cur and not cur["deleted"]:
+                total -= 1
+                mine -= 0 if is_log else 1
             srv += 1
             c.execute("INSERT INTO items(user_id,id,data,updated,deleted,srv) VALUES(?,?,?,?,?,?) ON CONFLICT(user_id,id) DO UPDATE SET data=excluded.data, updated=excluded.updated, deleted=excluded.deleted, srv=excluded.srv",
                       (u["id"], it.id, data, it.updated, int(it.deleted), srv))
@@ -1616,7 +1664,11 @@ def sync(body: SyncIn, req: Request, resp: Response):
         if body.items:
             gc_photos(c, u["id"])
         rows = c.execute("SELECT id, data, updated, deleted, srv FROM items WHERE user_id=? AND srv>? ORDER BY srv", (u["id"], body.since)).fetchall()
-    return {"srv": srv, "items": [{"id": r["id"], "updated": r["updated"], "deleted": bool(r["deleted"]), "data": json.loads(r["data"]) if r["data"] else None} for r in rows]}
+    out = {"srv": srv, "items": [{"id": r["id"], "updated": r["updated"], "deleted": bool(r["deleted"]), "data": json.loads(r["data"]) if r["data"] else None} for r in rows]}
+    out["plan"], out["cap"], out["count"], out["rejected"] = u["plan"], cap, mine, rejected
+    if rejected:
+        out["message"] = UPGRADE_MSG.format(cap=cap)
+    return out
 
 
 @app.post("/api/b", include_in_schema=False, status_code=204)
