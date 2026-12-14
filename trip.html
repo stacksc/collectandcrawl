@@ -34,6 +34,12 @@
   .sheet .x{float:right;background:transparent;border:1px solid var(--line-strong);color:var(--text);border-radius:8px;padding:4px 10px;margin:-4px -4px 0 8px} .sheet .msg{min-height:20px;margin-top:10px;font-size:15px;color:var(--good-text)}
   .tag{display:inline-block;border:1px solid var(--line);border-radius:99px;padding:1px 9px;font-size:13px;color:var(--text2);margin-left:6px;vertical-align:1px} .tag.u{border-color:var(--warn-line);color:var(--warn-fg);background:var(--warn-bg)} .row.u{position:relative} .row.u::before{content:"";position:absolute;left:-10px;top:12px;bottom:12px;width:3px;border-radius:2px;background:var(--amber)} .warn{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:var(--warn-bg);border:1px solid var(--warn-line);color:var(--warn-fg);border-radius:12px;padding:10px 14px;margin:8px 0 10px;font-size:14.5px;line-height:1.5} .warn button{background:var(--field);color:var(--text);border:1px solid var(--warn-line);border-radius:9px;padding:6px 12px;font:inherit;font-size:13.5px;cursor:pointer} .okline{color:var(--good-text);font-size:14.5px;margin:6px 0 10px} .warn button[aria-pressed=true]{background:var(--amber);color:var(--on-amber);border-color:var(--accent)} .sheet .warn{display:block;margin:10px 0 12px} .note{color:var(--muted);font-size:15px;margin-top:14px} .none{color:var(--muted);padding:18px 0}
   @media(max-width:700px){input,select,textarea{font-size:16px!important}}
+  #mapbox{position:relative} #mapbox #map{margin-bottom:6px} #heat{position:absolute;left:10px;top:10px;z-index:900;max-width:min(300px,calc(100% - 20px))}
+  #heat .hbtn{background:var(--pop);color:var(--text);border:1px solid var(--line-strong);border-radius:999px;padding:6px 12px;font:inherit;font-size:15px;font-weight:600;cursor:pointer;box-shadow:0 1px 3px var(--shadow)} #heat .hbtn:hover{border-color:var(--accent)}
+  #heat .hp{background:var(--pop);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px 12px;box-shadow:0 2px 8px var(--shadow-lg);font-size:15px} #heat .hp .r{display:flex;justify-content:space-between;align-items:center;gap:10px} #heat .hp b{font-size:16px}
+  #heat .hp p{margin:3px 0 0;color:var(--text2)} #heat .hp button.x{background:transparent;border:0;color:var(--muted);font-size:18px;line-height:1;cursor:pointer;padding:0 2px} #heat .hp button.lnk{background:transparent;border:0;color:var(--accent);text-decoration:underline;font:inherit;font-size:14px;padding:0;margin-top:4px;cursor:pointer}
+  #heat .hb{position:relative;height:8px;border-radius:99px;margin-top:8px;background:linear-gradient(90deg,#6366f1,#38bdf8,#fbbf24,#ff8a1f,#ff3b30)} #heat .hb i{position:absolute;top:50%;width:16px;height:16px;border-radius:50%;background:var(--pop);border:2px solid var(--line-strong);transform:translate(-50%,-50%);transition:left .7s}
+  #heat .hn{font-size:13px;color:var(--muted);margin:4px 0 0;background:var(--pop);border-radius:6px;padding:3px 6px} .pin-me{display:block;width:16px;height:16px;border-radius:50%;background:#2563eb;border:3px solid #fff;box-shadow:0 0 0 2px #2563eb88}
   .maphint{color:var(--muted);font-size:15px;margin:-8px 0 14px} @media(max-width:700px){#map{height:300px}}
 </style>
 <body><div class="wrap" role="main"><a href="/">← Collect &amp; Crawl</a>
@@ -44,7 +50,7 @@
  <label id="pl">When</label><div class="chips" id="pre" role="group" aria-labelledby="pl"></div>
  <div class="grid" id="cust" hidden style="margin-top:12px"><div><label for="d0">From</label><input id="d0" placeholder="Pick a date"></div><div><label for="d1">To</label><input id="d1" placeholder="Pick a date"></div></div>
  <div id="err" role="alert"></div><button class="go" id="b" hidden>Find shows</button></form>
-<div id="mapwrap" hidden><div id="map" role="region" aria-label="Map of the shows listed below"></div></div>
+<div id="mapwrap" hidden><div id="mapbox"><div id="map" role="region" aria-label="Map of the shows listed below"></div><div id="heat"></div></div></div>
 <div id="out" aria-live="polite"></div>
 <p class="note">Map tiles © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors. Dates marked “unconfirmed” come from listings we haven't been able to check with the organizer. Always confirm before you drive.</p></div>
 <script src="/leaflet/leaflet.js"></script>
@@ -78,8 +84,35 @@ function drawMap(list){var w=document.getElementById("mapwrap"),pts=list.filter(
  if(layer)layer.remove();layer=L.layerGroup().addTo(map);var b=[];
  if(data.center&&data.center.lat!=null){L.circle([data.center.lat,data.center.lon],{radius:data.radius*1609.34,color:"#6b7080",weight:1,fillOpacity:.03,interactive:false}).addTo(layer);L.circleMarker([data.center.lat,data.center.lon],{radius:5,color:"#fff",weight:2,fillColor:"#0b0f17",fillOpacity:1}).addTo(layer).bindTooltip("Your ZIP")}
  pts.forEach(function(x){var m=L.circleMarker([x.lat,x.lon],x.unconfirmed?{radius:8,color:COL[x.site]||"#fbbf24",weight:3,dashArray:"3 3",fillColor:"#0b0f17",fillOpacity:.55}:{radius:8,color:"#0b0f17",weight:2,fillColor:COL[x.site]||"#fbbf24",fillOpacity:.95}).addTo(layer);var c=el("div");var a=el("a");a.href="https://"+x.site+"/show/"+encodeURIComponent(x.id);a.target="_blank";a.rel="noopener noreferrer";a.appendChild(el("b",null,x.name));c.appendChild(a);
-  var s=fromIso(x.start_date);c.appendChild(el("br"));c.appendChild(el("small",null,nice(s)+(x.end_date&&x.end_date!==x.start_date?" – "+nice(fromIso(x.end_date)):"")+" · "+(x.city||"")+(x.state?", "+x.state:"")+" · "+(NAME[x.site]||"")+(x.unconfirmed?" · unconfirmed":"")));m.on("click",function(){openSheet(x)});m.bindTooltip(x.name+(x.unconfirmed?" (date unconfirmed)":""));b.push([x.lat,x.lon])});
- map.invalidateSize();if(b.length===1)map.setView(b[0],9);else map.fitBounds(b,{padding:[30,30],maxZoom:10})}
+  var s=fromIso(x.start_date);c.appendChild(el("br"));c.appendChild(el("small",null,nice(s)+(x.end_date&&x.end_date!==x.start_date?" – "+nice(fromIso(x.end_date)):"")+" · "+(x.city||"")+(x.state?", "+x.state:"")+" · "+(NAME[x.site]||"")+(x.unconfirmed?" · unconfirmed":"")));m.on("click",function(){if(heat.on)heatTarget(x);else openSheet(x)});m.bindTooltip(x.name+(x.unconfirmed?" (date unconfirmed)":""));b.push([x.lat,x.lon])});
+ map.invalidateSize();if(b.length===1)map.setView(b[0],9);else map.fitBounds(b,{padding:[30,30],maxZoom:10});heatPaint()}
+/* "How close am I?": your position (read in the browser, never sent anywhere) against a show you tap, hot to cold. */
+var heat={on:false,asking:false,err:"",me:null,target:null,watch:null,got:false,last:null,trend:"",fitted:""},meLayer=null;
+var HB=[[0.05,"You're here","#ff3b30"],[0.5,"Burning hot","#ff5a1f"],[2,"Hot","#ff8a1f"],[10,"Warm","#fbbf24"],[50,"Cool","#38bdf8"],[Infinity,"Cold","#6366f1"]];
+function heatFor(d){var b=HB.filter(function(x){return d<x[0]})[0];return{label:b[1],color:b[2],pos:Math.max(0,Math.min(1,1-Math.log(d+0.03)/Math.log(300)))}}
+function fmtMi(d){return d<0.1?Math.max(10,Math.round(d*5280/10)*10)+" ft":d<10?d.toFixed(1)+" mi":Math.round(d)+" mi"}
+function miBetween(a,b){var R=3958.8,r=Math.PI/180,p1=a.lat*r,p2=b.lat*r,h=Math.pow(Math.sin((p2-p1)/2),2)+Math.cos(p1)*Math.cos(p2)*Math.pow(Math.sin((b.lon-a.lon)*r/2),2);return 2*R*Math.asin(Math.sqrt(h))}
+function heatStop(){if(heat.watch!=null&&navigator.geolocation)navigator.geolocation.clearWatch(heat.watch);heat.watch=null;heat.on=false;heat.asking=false;heat.err="";heat.me=null;heat.target=null;heat.last=null;heat.trend="";heat.got=false;heat.fitted="";heatPaint()}
+function heatStart(){if(!navigator.geolocation){heat.err="Couldn't find your position. Check that location is on for this browser, then try again.";heatPaint();return}
+ heat.asking=true;heat.err="";heatPaint();
+ var ok=function(p){heat.me={lat:p.coords.latitude,lon:p.coords.longitude};heat.on=true;heat.asking=false;heatPaint()};
+ navigator.geolocation.getCurrentPosition(function(p){heat.got=true;ok(p);heat.watch=navigator.geolocation.watchPosition(ok,function(){},{enableHighAccuracy:true,maximumAge:5000})},function(e){if(heat.got)return;heat.asking=false;heat.err=e.code===1?"Location is off. Turn it on in your settings and try again.":"Couldn't find your position. Check that location is on for this browser, then try again.";heatPaint()},{timeout:15000,maximumAge:60000})}
+function heatTarget(x){heat.target=x;heat.last=null;heat.trend="";heat.fitted="";heatPaint()}
+function heatPaint(){var box=document.getElementById("heat");if(!box||!map)return;box.textContent="";
+ if(!meLayer)meLayer=L.layerGroup().addTo(map);meLayer.clearLayers();
+ if(!heat.on){var b=el("button","hbtn",heat.asking?"Finding you…":"How close am I?");b.type="button";b.disabled=heat.asking;b.onclick=heatStart;box.appendChild(b);if(heat.err){var n=el("p","hn",heat.err);n.style.color="var(--warn-fg)";box.appendChild(n)}else if(!heat.asking)box.appendChild(el("p","hn","Your position stays on your device."));return}
+ L.marker([heat.me.lat,heat.me.lon],{icon:L.divIcon({className:"",html:'<span class="pin-me"></span>',iconSize:[22,22],iconAnchor:[11,11]}),interactive:false,keyboard:false,zIndexOffset:2000}).addTo(meLayer);
+ var pn=el("div","hp");pn.setAttribute("aria-live","polite");var t=heat.target;
+ var close=el("button","x","×");close.type="button";close.setAttribute("aria-label","Stop showing my location");close.onclick=heatStop;
+ if(!t||t.lat==null){var r0=el("div","r");r0.appendChild(el("span",null,"Tap a show on the map to see how close you are."));r0.appendChild(close);pn.appendChild(r0);box.appendChild(pn);return}
+ var d=miBetween(heat.me,{lat:t.lat,lon:t.lon}),h=heatFor(d);
+ if(heat.last!=null&&Math.abs(d-heat.last)>Math.max(0.01,heat.last*0.03))heat.trend=d<heat.last?"warmer":"colder";heat.last=d;
+ L.polyline([[heat.me.lat,heat.me.lon],[t.lat,t.lon]],{color:h.color,weight:3,dashArray:"2 8",lineCap:"round",opacity:.95}).addTo(meLayer);
+ if(heat.fitted!==t.id){heat.fitted=t.id;try{map.fitBounds(L.latLngBounds([[heat.me.lat,heat.me.lon],[t.lat,t.lon]]),{padding:[50,50],maxZoom:15,animate:false})}catch(e){}}
+ var r1=el("div","r"),lb=el("b",null,h.label+(heat.trend?" · getting "+heat.trend:""));lb.style.color=h.color;r1.appendChild(lb);r1.appendChild(close);pn.appendChild(r1);
+ pn.appendChild(el("p",null,fmtMi(d)+" to "+t.name));
+ var bar=el("div","hb"),dot=el("i");dot.style.left=(h.pos*100)+"%";bar.appendChild(dot);pn.appendChild(bar);
+ var dt=el("button","lnk","Show details");dt.type="button";dt.onclick=function(){openSheet(t)};pn.appendChild(dt);box.appendChild(pn)}
 var starred={},signedIn=false,last=null;
 function skey(x){return (x.site+":"+x.id).replace(/[^A-Za-z0-9._:-]/g,"-").slice(0,80)}
 fetch("/api/stars",{credentials:"same-origin"}).then(function(r){if(!r.ok)return null;signedIn=true;return r.json()}).then(function(d){if(d)d.stars.forEach(function(s){starred[s.key]=1})}).catch(function(){});

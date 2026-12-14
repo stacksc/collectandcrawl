@@ -786,3 +786,10 @@ def test_collection_page_asks_for_an_account_and_shows_the_limit_and_admin_has_t
         assert "/api/admin/plan" in open(os.path.join(os.path.dirname(main.__file__), "..", "admin.html")).read()
         home = c.get("/").text.lower()
         assert "neighborly" not in home and "volunteer-journal" not in home
+
+
+def test_location_allowed_for_our_own_pages_only():
+    """Plan a trip's "How close am I?" reads the position in the browser; embedded or third-party frames still get none."""
+    r = client.get("/trip")
+    pp = r.headers["Permissions-Policy"]
+    assert "geolocation=(self)" in pp and "microphone=()" in pp
