@@ -1,0 +1,25 @@
+/* Hub colour tokens. Dark is the original look; light is new. Pages use var(--token) only. */
+:root, html[data-theme="dark"] {
+  color-scheme: dark;
+  --bg:#0b0f17; --field:#0b0f17; --card:#111827; --card2:#0f1522; --card-hi:#1d2842; --card-lo:#162036; --pop:#141a26; --hover:#262d3d; --hover-weak:#ffffff0a; --bg-blur:#0b0f17ee;
+  --line-soft:#27272a; --line:#4d5160; --line-strong:#6b7080;
+  --text:#f4f4f5; --text2:#d4d4dc; --muted:#bcbcc6; --placeholder:#9ca3af;
+  --amber:#fbbf24; --accent:#fbbf24; --on-amber:#1a1005; --glow:#3b2a0c; --shadow:#0006; --shadow-lg:#0009;
+  --danger-text:#fca5a5; --danger-line:#7f1d1d; --good-text:#86efac; --good-bg:#14532d; --good-fg:#bbf7d0; --want-bg:#312e81; --want-fg:#c7d2fe;
+  --warn-bg:#3b2a0c; --warn-line:#92400e; --warn-fg:#fde68a; --ok:#34d399; --bad:#f87171;
+}
+html[data-theme="light"] {
+  color-scheme: light;
+  --bg:#f4f5f8; --field:#ffffff; --card:#ffffff; --card2:#f1f3f7; --card-hi:#ffffff; --card-lo:#f6f7fa; --pop:#ffffff; --hover:#e9ecf2; --hover-weak:#0000000a; --bg-blur:#f4f5f8ee;
+  --line-soft:#e3e6ec; --line:#cdd2dc; --line-strong:#838b9c;
+  --text:#14171f; --text2:#2a303c; --muted:#4a5262; --placeholder:#667085;
+  --amber:#f5b301; --accent:#8a5200; --on-amber:#1a1005; --glow:#f4f5f8; --shadow:#1018281a; --shadow-lg:#10182833;
+  --danger-text:#b42318; --danger-line:#f1aeb5; --good-text:#166534; --good-bg:#dcfce7; --good-fg:#14532d; --want-bg:#e0e7ff; --want-fg:#3730a3;
+  --warn-bg:#fef3c7; --warn-line:#e0b04a; --warn-fg:#6b3d00; --ok:#047857; --bad:#b42318;
+}
+/* theme switch */
+.thm { display:inline-flex; border:1px solid var(--line); border-radius:999px; overflow:hidden; background:var(--card); flex:none; }
+.thm button { background:transparent; color:var(--text2); border:0; border-radius:0; padding:6px 12px; font:inherit; font-size:14px; font-weight:600; line-height:1.2; cursor:pointer; box-shadow:none; filter:none; }
+.thm button:hover { background:var(--hover); filter:none; }
+.thm button[aria-pressed="true"] { background:var(--amber); color:var(--on-amber); }
+.thm button:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }

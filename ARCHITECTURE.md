@@ -29,6 +29,12 @@ Three separate apps. They share nothing except what is listed here.
 - The collection page needs an account: signed-out visitors see a "create a free account" panel, signed-in free users see "X of 15 items used", and at the cap the add form shows "Free accounts keep up to 15 items. Upgrade to add more." Rejected items stay on the device and retry on later syncs.
 - Basic event listings, Plan a trip and Record a trip need no account.
 
+## Look and theme (hub)
+
+- Hub pages use colour tokens from `hub-theme.css` (dark and light sets) instead of hard-coded colours. `hub-theme.js` runs in the head, applies the saved choice before first paint and adds an Auto / Light / Dark switch to the page header. Auto follows the device. The choice is kept in this browser's localStorage only (`cc_theme`).
+- Done on `collection.html` and `admin.html`. Other hub pages still use their own colours. Crawler sites are not touched.
+- A page that adds colours should use the tokens. Leaflet map markers and SVG chart colours that must stay fixed are the exception.
+
 ## Site tokens (hub)
 
 - Minted by `POST /api/connect` while signed in on the hub. Up to five live tokens per site (one per device), so connecting a second device does not sign out the first; the oldest is dropped past five. Stored hashed.
