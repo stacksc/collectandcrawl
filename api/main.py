@@ -1689,7 +1689,7 @@ def health():
 
 
 # ───────────── static pages ─────────────
-PAGES = {"volunteering": "volunteering.html", "about": "about.html", "manifest.webmanifest": "manifest.webmanifest", "sw.js": "sw.js", "icon-192.png": "icon-192.png", "icon-512.png": "icon-512.png", "apple-touch-icon.png": "apple-touch-icon.png", "feedback": "feedback.html", "admin": "admin.html", "connect": "connect.html", "privacy": "privacy.html", "how-it-works": "privacy.html", "": "index.html", "index.html": "index.html", "collection.html": "collection.html", "favicon.svg": "favicon.svg", "hub-theme.css": "hub-theme.css", "hub-theme.js": "hub-theme.js", "og.png": "og.png", "suggest": "suggest.html", "trip": "trip.html", "organize": "organize.html", "record": "record.html", "leaflet/leaflet.js": "leaflet/leaflet.js", "leaflet/leaflet.css": "leaflet/leaflet.css", "vendor/heic2any.min.js": "vendor/heic2any.min.js"}
+PAGES = {"volunteering": "volunteering.html", "about": "about.html", "manifest.webmanifest": "manifest.webmanifest", "sw.js": "sw.js", "icon-192.png": "icon-192.png", "icon-512.png": "icon-512.png", "apple-touch-icon.png": "apple-touch-icon.png", "feedback": "feedback.html", "admin": "admin.html", "connect": "connect.html", "privacy": "privacy.html", "how-it-works": "privacy.html", "": "index.html", "index.html": "index.html", "collection.html": "collection.html", "favicon.svg": "favicon.svg", "hub-theme.css": "hub-theme.css", "hub-theme.js": "hub-theme.js", "fonts/fraunces-latin-wght-normal.woff2": "fonts/fraunces-latin-wght-normal.woff2", "fonts/source-sans-3-latin-wght-normal.woff2": "fonts/source-sans-3-latin-wght-normal.woff2", "og.png": "og.png", "suggest": "suggest.html", "trip": "trip.html", "organize": "organize.html", "record": "record.html", "leaflet/leaflet.js": "leaflet/leaflet.js", "leaflet/leaflet.css": "leaflet/leaflet.css", "vendor/heic2any.min.js": "vendor/heic2any.min.js"}
 
 
 # ───────────── monthly freshness report ─────────────
@@ -1817,6 +1817,6 @@ def static(path: str, req: Request):
             hits.record(req, "/" + path.strip("/"))
         except Exception:
             pass
-    types = {".webmanifest": "application/manifest+json", ".js": "text/javascript", ".css": "text/css"}
+    types = {".webmanifest": "application/manifest+json", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2"}
     return FileResponse(ROOT / f, media_type=types.get(Path(f).suffix), headers={"Cache-Control": "no-cache"})
 

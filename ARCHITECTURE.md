@@ -35,6 +35,8 @@ Three separate apps. They share nothing except what is listed here.
 - Done on `collection.html` and `admin.html`. Other hub pages still use their own colours. Crawler sites are not touched.
 - A page that adds colours should use the tokens. Leaflet map markers and SVG chart colours that must stay fixed are the exception.
 
+The look is "paper and ink": warm paper (light) or warm near-black (dark), Fraunces for headings and Source Sans 3 for text, one forest-green accent. Both fonts are self-hosted in `fonts/` (OFL licences alongside), so no third-party requests. The home page is a flat list of crawler cards; each crawler keeps its own accent colour. CardCrawl uses the same palette with an oxblood accent. Neighborly pages are not part of this look.
+
 ## Site tokens (hub)
 
 - Minted by `POST /api/connect` while signed in on the hub. Up to five live tokens per site (one per device), so connecting a second device does not sign out the first; the oldest is dropped past five. Stored hashed.

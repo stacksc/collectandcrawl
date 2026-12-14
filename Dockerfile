@@ -6,6 +6,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY api ./api
 COPY index.html collection.html volunteering.html connect.html neighborly-connect.html privacy.html admin.html feedback.html suggest.html trip.html record.html organize.html about.html favicon.svg hub-theme.css hub-theme.js manifest.webmanifest sw.js icon-192.png icon-512.png apple-touch-icon.png og.png ./
 COPY leaflet ./leaflet
+COPY fonts ./fonts
 COPY vendor ./vendor
 RUN useradd -u 10001 -m app && mkdir -p /data && chown app /data
 USER app

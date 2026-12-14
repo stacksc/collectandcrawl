@@ -5,7 +5,7 @@
   function apply() {
     var p = pref(), t = p === "auto" ? (mq && mq.matches ? "light" : "dark") : p;
     d.setAttribute("data-theme", t); d.setAttribute("data-pref", p);
-    var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute("content", t === "light" ? "#f4f5f8" : "#0b0f17");
+    var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute("content", t === "light" ? "#f6f1e7" : "#15120f");
     var b = document.querySelectorAll(".thm button"); for (var i = 0; i < b.length; i++) b[i].setAttribute("aria-pressed", String(b[i].getAttribute("data-v") === p));
   }
   apply();

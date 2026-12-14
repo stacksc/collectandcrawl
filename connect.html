@@ -11,12 +11,15 @@
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:image" content="https://collectandcrawl.cloud/og.png" />
 
-<style>html{background:#0b0f17}</style><body style="font-family:system-ui;background:#0b0f17;color:#f4f4f5;display:grid;place-items:center;min-height:100vh;margin:0">
-<div role="main" style="text-align:center;max-width:380px;padding:20px"><h1 style="margin:0 0 8px">Collect <span style="color:#fbbf24">&amp;</span> Crawl</h1>
-<p id="msg" style="color:#a1a1aa;line-height:1.5"></p><div id="act"></div></div>
+<meta name="theme-color" content="#15120f">
+<link rel="stylesheet" href="/hub-theme.css">
+<script src="/hub-theme.js"></script>
+<style>html{background:var(--bg)}</style><body style="font-family:system-ui;background:var(--field);color:var(--text);display:grid;place-items:center;min-height:100vh;margin:0">
+<div role="main" style="text-align:center;max-width:380px;padding:20px"><h1 style="margin:0 0 8px">Collect <span style="color:var(--accent)">&amp;</span> Crawl</h1>
+<p id="msg" style="color:var(--muted);line-height:1.5"></p><div id="act"></div></div>
 <script>
 var site = (new URLSearchParams(location.search).get("site") || "").toLowerCase(), m = document.getElementById("msg"), a = document.getElementById("act");
-function btn(t, f) { var b = document.createElement("button"); b.textContent = t; b.style.cssText = "background:#fbbf24;color:#1a1005;border:0;border-radius:10px;padding:12px 22px;font-weight:700;font-size:16px;cursor:pointer"; b.onclick = f; a.appendChild(b); return b; }
+function btn(t, f) { var b = document.createElement("button"); b.textContent = t; b.style.cssText = "background:var(--amber);color:var(--on-amber);border:0;border-radius:10px;padding:12px 22px;font-weight:700;font-size:16px;cursor:pointer"; b.onclick = f; a.appendChild(b); return b; }
 fetch("/api/me", { credentials: "same-origin" }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (u) {
   m.textContent = "Signed in as " + u.email + ". Connect " + site + " so it can save your ZIP, radius and starred shows to your account?";
   btn("Connect " + site, function () {
@@ -25,6 +28,6 @@ fetch("/api/me", { credentials: "same-origin" }).then(function (r) { if (!r.ok) 
   });
 }).catch(function () {
   m.textContent = "Sign in first, then come back to connect " + (site || "a crawler") + ".";
-  var l = document.createElement("a"); l.href = "/collection.html"; l.textContent = "Sign in"; l.style.color = "#fbbf24"; a.appendChild(l);
+  var l = document.createElement("a"); l.href = "/collection.html"; l.textContent = "Sign in"; l.style.color = "var(--accent)"; a.appendChild(l);
 });
 </script>

@@ -1,22 +1,31 @@
-/* Hub colour tokens. Dark is the original look; light is new. Pages use var(--token) only. */
-:root, html[data-theme="dark"] {
-  color-scheme: dark;
-  --bg:#0b0f17; --field:#0b0f17; --card:#111827; --card2:#0f1522; --card-hi:#1d2842; --card-lo:#162036; --pop:#141a26; --hover:#262d3d; --hover-weak:#ffffff0a; --bg-blur:#0b0f17ee;
-  --line-soft:#27272a; --line:#4d5160; --line-strong:#6b7080;
-  --text:#f4f4f5; --text2:#d4d4dc; --muted:#bcbcc6; --placeholder:#9ca3af;
-  --amber:#fbbf24; --accent:#fbbf24; --on-amber:#1a1005; --glow:#3b2a0c; --shadow:#0006; --shadow-lg:#0009;
-  --danger-text:#fca5a5; --danger-line:#7f1d1d; --good-text:#86efac; --good-bg:#14532d; --good-fg:#bbf7d0; --want-bg:#312e81; --want-fg:#c7d2fe;
-  --warn-bg:#3b2a0c; --warn-line:#92400e; --warn-fg:#fde68a; --ok:#34d399; --bad:#f87171;
-}
-html[data-theme="light"] {
+/* Hub look: "paper and ink". Warm paper (light) or warm near-black (dark), a serif for headings, one forest-green accent.
+   Pages use var(--token) only. Same family as CardCrawl, whose accent is oxblood red. */
+@font-face { font-family:"Fraunces Variable"; font-style:normal; font-weight:100 900; font-display:swap; src:url(/fonts/fraunces-latin-wght-normal.woff2) format("woff2-variations"), url(/fonts/fraunces-latin-wght-normal.woff2) format("woff2"); }
+@font-face { font-family:"Source Sans 3 Variable"; font-style:normal; font-weight:200 900; font-display:swap; src:url(/fonts/source-sans-3-latin-wght-normal.woff2) format("woff2-variations"), url(/fonts/source-sans-3-latin-wght-normal.woff2) format("woff2"); }
+:root { --serif:"Fraunces Variable",ui-serif,Georgia,serif; --sans:"Source Sans 3 Variable",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif; }
+:root, html[data-theme="light"] {
   color-scheme: light;
-  --bg:#f4f5f8; --field:#ffffff; --card:#ffffff; --card2:#f1f3f7; --card-hi:#ffffff; --card-lo:#f6f7fa; --pop:#ffffff; --hover:#e9ecf2; --hover-weak:#0000000a; --bg-blur:#f4f5f8ee;
-  --line-soft:#e3e6ec; --line:#cdd2dc; --line-strong:#838b9c;
-  --text:#14171f; --text2:#2a303c; --muted:#4a5262; --placeholder:#667085;
-  --amber:#f5b301; --accent:#8a5200; --on-amber:#1a1005; --glow:#f4f5f8; --shadow:#1018281a; --shadow-lg:#10182833;
-  --danger-text:#b42318; --danger-line:#f1aeb5; --good-text:#166534; --good-bg:#dcfce7; --good-fg:#14532d; --want-bg:#e0e7ff; --want-fg:#3730a3;
-  --warn-bg:#fef3c7; --warn-line:#e0b04a; --warn-fg:#6b3d00; --ok:#047857; --bad:#b42318;
+  --bg:#f6f1e7; --field:#fffdf8; --card:#fffdf8; --card2:#f0e9da; --card-hi:#fffdf8; --card-lo:#f3ecde; --pop:#fffdf8; --hover:#ebe3d1; --hover-weak:#1c1a170d; --bg-blur:#f6f1e7ee;
+  --line-soft:#e4dcc9; --line:#d3c9b3; --line-strong:#8c8168;
+  --text:#1c1a17; --text2:#3b3731; --muted:#5a5348; --placeholder:#6e6659;
+  --amber:#2f5d46; --accent:#2f5d46; --on-amber:#fffdf8; --glow:#f6f1e7; --shadow:#3c2d1420; --shadow-lg:#3c2d1438;
+  --danger-text:#a3281d; --danger-line:#e3a79f; --good-text:#1d5f3a; --good-bg:#dcebdd; --good-fg:#1d4a2e; --want-bg:#e3e6f0; --want-fg:#2f3a66;
+  --warn-bg:#f5e9c8; --warn-line:#c9a24a; --warn-fg:#5e3f06; --ok:#1d5f3a; --bad:#a3281d;
 }
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --bg:#15120f; --field:#1e1a16; --card:#1e1a16; --card2:#191511; --card-hi:#2a241d; --card-lo:#231e18; --pop:#241f1a; --hover:#2d2720; --hover-weak:#ffffff0d; --bg-blur:#15120fee;
+  --line-soft:#2d2820; --line:#3a342b; --line-strong:#6d6454;
+  --text:#f3ecdd; --text2:#dcd3c0; --muted:#bdb3a0; --placeholder:#a39a88;
+  --amber:#8fcaa4; --accent:#9fd3b2; --on-amber:#0f1a13; --glow:#15120f; --shadow:#0008; --shadow-lg:#000b;
+  --danger-text:#f2a093; --danger-line:#7a3128; --good-text:#8fd3a6; --good-bg:#1d3a28; --good-fg:#bfe6cc; --want-bg:#2a2f4d; --want-fg:#c9d0ee;
+  --warn-bg:#3a2e12; --warn-line:#8a6a22; --warn-fg:#f0d88f; --ok:#8fd3a6; --bad:#f2a093;
+}
+/* type: one serif for headings, one sans for everything else (self-hosted, no third-party requests) */
+html body { font-family:var(--sans); }
+html h1, html h2, html h3 { font-family:var(--serif); font-weight:600; letter-spacing:-.01em; font-variation-settings:"opsz" 48; }
+html { background:var(--bg); }
+::selection { background:color-mix(in srgb, var(--accent) 28%, transparent); }
 /* theme switch */
 .thm { display:inline-flex; border:1px solid var(--line); border-radius:999px; overflow:hidden; background:var(--card); flex:none; }
 .thm button { background:transparent; color:var(--text2); border:0; border-radius:0; padding:6px 12px; font:inherit; font-size:14px; font-weight:600; line-height:1.2; cursor:pointer; box-shadow:none; filter:none; }
