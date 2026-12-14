@@ -168,6 +168,8 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
 .acct .star{padding:8px 10px;border-radius:10px;background:var(--card)} .acct .star button{padding:5px 10px;font-size:14px}
 .swr{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0;font-size:15px;color:var(--text2);cursor:pointer}
 .sw{position:relative;width:40px;height:23px;flex:none} .sw input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%;margin:0;z-index:2} .sw i{position:absolute;inset:0;border-radius:99px;background:var(--line);transition:background .15s} .sw i::after{content:"";position:absolute;top:3px;left:3px;width:17px;height:17px;border-radius:50%;background:#fff;transition:transform .15s} .sw input:checked+i{background:var(--amber)} .sw input:checked+i::after{transform:translateX(17px);background:var(--on-amber)} .sw input:focus-visible+i{box-shadow:0 0 0 3px color-mix(in srgb,var(--amber) 25%,transparent)}
+  .tabs{overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch} .tabs::-webkit-scrollbar{display:none} .tabs button{white-space:nowrap;flex:none} @media(max-width:600px){.tabs button{padding:10px 12px}}
+  .nt{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden} .more{text-align:center;padding:14px} #modebar{display:none !important} #f[hidden]{display:none} #f.less .xtra{display:none} .strip{margin:0 0 12px;color:var(--text2);font-size:16px} .strip b{color:var(--text)} .badge{display:inline-block;margin-left:8px;padding:1px 9px;border:1px solid var(--line-strong);border-radius:4px;font-size:13px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--accent);vertical-align:1px}
   .modebar{display:flex;align-items:center;gap:10px;margin:0 0 14px;font-size:15px;color:var(--muted);flex-wrap:wrap} .seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden} .seg button{background:transparent;color:var(--text2);border-radius:0;padding:7px 14px;font-weight:600;font-size:15px} .seg button[aria-pressed=true]{background:var(--amber);color:var(--on-amber)}
   .shows{background:var(--card);border:1px solid var(--line-soft);border-radius:14px;padding:16px;margin-bottom:16px} .shows h2{margin:0 0 4px;font-size:17px} .shows .hint{color:var(--muted);font-size:15px;margin:0 0 12px}
   .shows details{background:var(--field);border:1px solid var(--line-soft);border-radius:12px;margin-top:10px} .shows summary{cursor:pointer;padding:12px 14px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-weight:600} .shows summary small{color:var(--muted);font-weight:400} .shows .net.pos{color:var(--good-text)} .shows .net.neg{color:var(--danger-text)}
@@ -237,13 +239,14 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
   <div id="pane-calc" hidden></div>
   <div id="pane-crawls" hidden></div>
   <div id="pane-work"><div id="shows" hidden></div><div id="hunt" hidden></div></div>
+  <div id="pane-ins" hidden><div class="stats" id="stats"></div>
+  <div id="charts" class="chartbox" hidden></div></div>
   <div id="pane-inv">
   <div id="welcome" class="acct" hidden><b>Welcome. Start by adding something you own or want.</b><div class="note" style="margin:6px 0 0">Fill in the form below (just a name is enough), or use “New from camera” or “New from photos” to start items from pictures. Everything stays on this device unless you sign in.</div></div>
-  <div class="stats" id="stats"></div>
-  <div id="charts" class="chartbox" hidden></div>
+  <p class="strip" id="strip" hidden></p>
 
   <div id="drafts" class="acct" hidden></div>
-  <form id="f" autocomplete="off">
+  <form id="f" autocomplete="off" class="less" hidden>
     <div class="fh"><h2>Add an item</h2><div class="qa">
       <button type="button" class="ghost sm" id="snap" title="Take a photo and start a new item from it"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13.5" r="3.5"/></svg>New from camera</button>
       <button type="button" class="ghost sm" id="many" title="Pick several photos and turn each into its own new item"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-5 4 4 3-3 4 4"/></svg>New from photos</button>
@@ -253,24 +256,25 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
     <div class="grid fg">
       <div class="s2"><label for="hobby">Hobby</label><select id="hobby"></select></div>
       <div class="s4"><label for="name">Item</label><input id="name" required maxlength="120" placeholder="e.g. Kind of Blue, 1959 Lincoln cent" /></div>
-      <div class="s3"><label for="detail">Details</label><input id="detail" maxlength="120" placeholder="artist, set, year, maker…" /></div>
-      <div class="s2"><label for="cond">Condition / grade</label><input id="cond" maxlength="40" placeholder="VG+, PSA 9, MS-65…" /></div>
-      <div class="s1"><label for="qty">Qty</label><input id="qty" type="number" min="1" value="1" /></div>
-      <div class="s2"><label for="paid">Paid ($)</label><input id="paid" type="number" min="0" step="0.01" placeholder="0.00" /></div>
-      <div class="s2"><label for="value">Est. value ($)</label><input id="value" type="number" min="0" step="0.01" placeholder="0.00" /><button type="button" id="comps" class="cmp" aria-haspopup="true" title="Opens a menu of places to look up what this sold for. Nothing is sent until you pick one.">Check prices ▾</button></div>
-      <div class="s2"><label for="signed">Signed?</label><select id="signed"><option value="auto">Detect from label</option><option value="yes">Signed</option><option value="no">Not signed</option></select></div>
-      <div class="s1"><label for="signers" title="How many players signed this card.">Signers</label><input id="signers" type="number" min="1" max="10" step="1" placeholder="1" /></div>
+      <div class="s3 xtra"><label for="detail">Details</label><input id="detail" maxlength="120" placeholder="artist, set, year, maker…" /></div>
+      <div class="s2 xtra"><label for="cond">Condition / grade</label><input id="cond" maxlength="40" placeholder="VG+, PSA 9, MS-65…" /></div>
+      <div class="s1 xtra"><label for="qty">Qty</label><input id="qty" type="number" min="1" value="1" /></div>
+      <div class="s2 xtra"><label for="paid">Paid ($)</label><input id="paid" type="number" min="0" step="0.01" placeholder="0.00" /></div>
+      <div class="s2 xtra"><label for="value">Est. value ($)</label><input id="value" type="number" min="0" step="0.01" placeholder="0.00" /><button type="button" id="comps" class="cmp" aria-haspopup="true" title="Opens a menu of places to look up what this sold for. Nothing is sent until you pick one.">Check prices ▾</button></div>
+      <div class="s2 xtra"><label for="signed">Signed?</label><select id="signed"><option value="auto">Detect from label</option><option value="yes">Signed</option><option value="no">Not signed</option></select></div>
+      <div class="s1 xtra"><label for="signers" title="How many players signed this card.">Signers</label><input id="signers" type="number" min="1" max="10" step="1" placeholder="1" /></div>
       <div class="s2"><label for="status">Status</label><select id="status"><option value="own">Own it</option><option value="want">Want it</option></select></div>
     </div>
-    <div class="ph"><label>Photos</label>
+    <div class="ph xtra"><label>Photos</label>
       <div class="row" style="align-items:center"><button type="button" class="ghost sm" id="camb" title="Attach a camera photo to the item in this form"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13.5" r="3.5"/></svg>Add photo to this item</button><button type="button" class="ghost sm" id="pickb" title="Attach photos from your device to the item in this form"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-5 4 4 3-3 4 4"/></svg>Choose photos for this item</button><button type="button" class="ghost sm" id="ident" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></svg>Identify from photo</button><span id="pmsg" class="note" style="margin:0;flex:2 1 160px"></span></div>
       <input type="file" id="cam" accept="image/*,.heic,.heif" capture="environment" hidden /><input type="file" id="pick" accept="image/*,.heic,.heif" multiple hidden />
       <div id="staged"></div></div>
-    <div style="margin-top:10px"><label for="notes">Notes</label><textarea id="notes" maxlength="400" placeholder="where you bought it, what to look for…"></textarea></div>
-    <div class="fa"><span id="flash" aria-live="polite"></span><button type="button" class="ghost" id="cancel" hidden>Cancel edit</button><button type="submit" id="save">Add to collection</button></div>
+    <div class="xtra" style="margin-top:10px"><label for="notes">Notes</label><textarea id="notes" maxlength="400" placeholder="where you bought it, what to look for…"></textarea></div>
+    <div class="fa"><span id="flash" aria-live="polite"></span><button type="button" class="ghost" id="moreb" aria-expanded="false">More details</button><button type="button" class="ghost" id="cancel" hidden>Cancel edit</button><button type="submit" id="save">Add to collection</button></div>
   </form>
 
   <div class="toolbar">
+    <button type="button" id="addbtn" class="sm">+ Add item</button>
     <input type="search" id="q" placeholder="Search your collection" aria-label="Search" />
     <select id="fh" aria-label="Filter by hobby"></select>
     <select id="fs" aria-label="Filter by status"><option value="">Owned &amp; wanted</option><option value="own">Owned</option><option value="want">Wanted</option></select>
@@ -461,6 +465,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
     [[count, "items owned"], [want, "on your want list"], [money(paid), "total paid"], [money(val), "estimated value"], [pics, "photos"]].forEach(function (p) {
       var d = el("div", "stat"); d.appendChild(el("b", null, String(p[0]))); d.appendChild(el("small", null, p[1])); stats.appendChild(d);
     });
+    var sp = $("strip"); sp.hidden = items.length === 0; sp.textContent = ""; sp.appendChild(el("b", null, String(count))); sp.appendChild(document.createTextNode(" owned \u00b7 ")); sp.appendChild(el("b", null, money(val))); sp.appendChild(document.createTextNode(" est. value" + (want ? " \u00b7 " + want + " on your want list" : "")));
     var last = parseInt(localStorage.getItem(BK) || "0", 10), old = !last || Date.now() - last > 30 * 864e5;
     $("remind").hidden = !(items.length && old);
     $("remind").textContent = last ? "It's been over a month since your last backup. Use “Back up (with photos)” so your collection isn't lost if this browser clears its data." : "You haven't backed up yet. Use “Back up (with photos)”: this browser can clear its data, and a backup is the only copy.";
@@ -533,13 +538,16 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
     }
   }
 
+  var listLimit = 50;
+  ["q", "fh", "fs"].forEach(function (id) { var e = $(id); if (e) { e.addEventListener("input", function () { listLimit = 50; }, true); e.addEventListener("change", function () { listLimit = 50; }, true); } });
   function render() {
     renderStats(); renderDrafts(); renderCharts(); if (typeof renderHunt === "function") renderHunt();
     var list = filtered(), body = $("rows"); body.textContent = "";
     $("empty").hidden = list.length > 0;
     $("empty").textContent = items.length ? "No items match your filters." : "Nothing here yet. Add your first item above.";
     bsel = bsel || {}; var live = {}; items.forEach(function (i) { live[i.id] = 1; }); Object.keys(bsel).forEach(function (k) { if (!live[k]) delete bsel[k]; });
-    list.sort(function (a, b) { return a.name.localeCompare(b.name); }).forEach(function (i) {
+    var sorted = list.sort(function (a, b) { return a.name.localeCompare(b.name); });
+    sorted.slice(0, listLimit).forEach(function (i) {
       var tr = document.createElement("tr");
       var ck = el("td"), cx = el("input"); cx.type = "checkbox"; cx.checked = !!bsel[i.id]; cx.setAttribute("aria-label", "Tick " + i.name); cx.onchange = function () { if (cx.checked) bsel[i.id] = 1; else delete bsel[i.id]; bulkBar(list); }; ck.appendChild(cx); tr.appendChild(ck);
       var ph = el("td"); ph.style.width = "64px";
@@ -555,7 +563,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
       var t = el("td"); var nm = el("div", null, i.name); nm.style.fontWeight = "600"; t.appendChild(nm);
       if (i.cat && i.cat.length) { var cp = el("div", null, i.cat.join(" \u203A ")); cp.style.cssText = "margin:2px 0 0;font-size:13px;color:var(--accent);opacity:.85"; t.appendChild(cp); }
       if (i.detail) { var d1 = el("div", null, i.detail); d1.style.cssText = "margin:2px 0 0;font-size:14px;color:var(--muted)"; t.appendChild(d1); }
-      if (i.notes) { var d2 = el("div", null, i.notes); d2.style.cssText = "margin:2px 0 0;font-size:14px;color:var(--placeholder)"; t.appendChild(d2); }
+      if (i.notes) { var d2 = el("div", "nt", i.notes); d2.title = i.notes; d2.style.cssText = "margin:2px 0 0;font-size:14px;color:var(--placeholder)"; t.appendChild(d2); }
       tr.appendChild(t);
       tr.appendChild(el("td", "hide", HOBBIES[i.hobby] || "Other"));
       tr.appendChild(el("td", "hide", i.cond || "–"));
@@ -565,15 +573,16 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
       var st = el("td"); st.appendChild(el("span", "pill " + (i.status === "want" ? "want" : "own"), i.status === "want" ? "Want" : "Own")); tr.appendChild(st);
       var act = el("td"); act.style.whiteSpace = "nowrap";
       var eb = el("button", "ghost", "Edit"); eb.style.padding = "6px 10px"; eb.onclick = function () { edit(i.id); };
-      var dl = el("button", "danger", "Delete"); dl.style.marginLeft = "6px";
-      dl.onclick = function () { ask("Delete \"" + i.name + "\"" + (i.photos.length ? " and its photos" : "") + "?", "Delete", function () {
+      var doDel = function () { ask("Delete \"" + i.name + "\"" + (i.photos.length ? " and its photos" : "") + "?", "Delete", function () {
         i.photos.forEach(function (p) { delPhoto(p).catch(function () {}); delete urlCache[p]; });
         items = items.filter(function (x) { return x.id !== i.id; }); save(); render(); }); };
       if (i.status === "want") { var fb = el("button", null, "Found it"); fb.style.cssText = "padding:6px 10px;margin-right:6px"; fb.onclick = function () { foundIt(i); }; act.appendChild(fb); }
-      var ca = el("button", "cmp", "Prices \u25be"); ca.type = "button"; ca.style.cssText = "margin:0 8px 0 0;font-size:14px"; ca.title = "Open sites that show what this sold for"; ca.onclick = function (e) { e.stopPropagation(); priceMenu(ca, { name: i.name, detail: i.detail, cond: i.cond, notes: i.notes, cat: i.cat, signed: i.signed }); };
-      act.appendChild(ca); act.appendChild(eb); act.appendChild(dl); tr.appendChild(act);
+      var mn = mkMenu("\u2026", [["Check prices", function () { priceMenu(mn.firstChild, { name: i.name, detail: i.detail, cond: i.cond, notes: i.notes, cat: i.cat, signed: i.signed }); }], ["Delete", doDel, true]]);
+      mn.firstChild.setAttribute("aria-label", "More actions for " + i.name); mn.style.cssText = "display:inline-block;margin-left:6px";
+      act.appendChild(eb); act.appendChild(mn); tr.appendChild(act);
       body.appendChild(tr);
     });
+    if (sorted.length > listLimit) { var mr = document.createElement("tr"), mc = el("td", "more"); mc.colSpan = 10; var mb = el("button", "ghost", "Show " + Math.min(50, sorted.length - listLimit) + " more (" + (sorted.length - listLimit) + " not shown)"); mb.type = "button"; mb.onclick = function () { listLimit += 50; render(); }; mc.appendChild(mb); mr.appendChild(mc); body.appendChild(mr); }
     bulkBar(list); renderBird(list);
   }
 
@@ -701,11 +710,17 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
     $("status").value = i.status; $("notes").value = i.notes || ""; $("signed").value = i.signed === true ? "yes" : i.signed === false ? "no" : "auto"; $("signers").value = i.signers || "";
     i.photos.forEach(function (pid) { photoUrl(pid).then(function (u) { if (u) { staged.push({ id: pid, url: u, isNew: false }); renderStaged(); } }); });
     renderStaged();
-    $("save").textContent = "Save changes"; $("cancel").textContent = "Cancel edit"; $("cancel").hidden = false; $("name").focus(); window.scrollTo({ top: 0, behavior: "smooth" });
+    $("save").textContent = "Save changes"; openAdd(true); $("cancel").textContent = "Cancel edit";
   }
+  function openAdd(full) {
+    var f = $("f"); f.hidden = false; f.classList.toggle("less", !full); $("moreb").textContent = full ? "Fewer details" : "More details"; $("moreb").setAttribute("aria-expanded", String(!!full));
+    $("cancel").hidden = false; $("cancel").textContent = editing ? "Cancel edit" : "Close"; $("name").focus(); f.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  $("moreb").onclick = function () { openAdd($("f").classList.contains("less")); };
+  $("addbtn").onclick = function () { var f = $("f"); if (!f.hidden && !editing) { f.hidden = true; return; } if ($("pane-inv").hidden && typeof setTab === "function") setTab("inv"); openAdd(false); };
   var flashT; function flash(t) { var f = $("flash"); f.textContent = t; clearTimeout(flashT); flashT = setTimeout(function () { f.textContent = ""; }, 4000); }
-  function resetForm() { var back = editFrom; editFrom = null; editing = null; staged = []; removedStaged = []; $("f").reset(); $("qty").value = 1; $("save").textContent = "Add to collection"; $("cancel").hidden = true; renderStaged(); if (back === "work" && typeof setTab === "function") setTab("work"); }
-  $("cancel").onclick = function () { resetForm(); flash("Cancelled."); };
+  function resetForm() { var back = editFrom; editFrom = null; editing = null; staged = []; removedStaged = []; $("f").reset(); $("qty").value = 1; $("save").textContent = "Add to collection"; $("cancel").hidden = false; $("cancel").textContent = "Close"; renderStaged(); if (back === "work" && typeof setTab === "function") setTab("work"); }
+  $("cancel").onclick = function () { var was = editing; resetForm(); $("f").hidden = true; if (was) flash("Cancelled."); };
 
   $("f").onsubmit = function (e) {
     e.preventDefault();
@@ -723,7 +738,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
     Promise.all(writes.concat(dels)).then(function () {
       if (editing) { items = items.map(function (x) { if (x.id !== editing) return x; var m = Object.assign({}, x, rec); delete m.draft; if (rec.signed === undefined) delete m.signed; if (rec.signers === undefined) delete m.signers; return m; }); }
       else { rec.id = uid(); rec.added = new Date().toISOString().slice(0, 10); items.push(rec); }
-      save(); resetForm(); render();
+      save(); resetForm(); if (wasEdit) $("f").hidden = true; render();
       var nd = items.filter(function (x) { return x.draft; })[0];
       if (wasDraft && nd) { edit(nd.id); flash("Saved. Next one:"); }
       else if (!wasEdit) { $("hobby").value = keep.hobby; $("status").value = keep.status; $("cond").value = keep.cond; flash("Added “" + rec.name + "”. Add another."); $("name").focus(); }
@@ -1114,11 +1129,14 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
   var planInfo = { plan: "free", cap: null, count: 0, rej: 0 };
   var UPGRADE = function () { return "Free accounts keep up to " + planInfo.cap + " items. Upgrade to add more."; };
   function drawPlan() {
-    var p = $("plan"); p.textContent = ""; p.hidden = !meta.email;
+    var p = $("plan"); p.textContent = ""; p.hidden = true; var bd = $("planbadge");
     if (!meta.email) return;
-    if (planInfo.cap == null) { var l = el("div"); l.appendChild(el("b", null, "Paid plan")); l.appendChild(document.createTextNode(": no item limit. " + planInfo.count + " item" + (planInfo.count === 1 ? "" : "s") + " saved.")); p.appendChild(l); return; }
-    var l2 = el("div"); l2.appendChild(el("b", null, "Free plan")); l2.appendChild(document.createTextNode(": " + planInfo.count + " of " + planInfo.cap + " items used.")); p.appendChild(l2);
-    if (planInfo.count >= planInfo.cap || planInfo.rej) { var m = el("span", "cmp2", UPGRADE() + (planInfo.rej ? " " + planInfo.rej + " item" + (planInfo.rej === 1 ? "" : "s") + " on this device " + (planInfo.rej === 1 ? "is" : "are") + " not synced yet." : "") + " Your existing items stay as they are."); p.appendChild(m); var a = el("a", null, "Ask about upgrading"); a.href = "/feedback"; m.appendChild(document.createTextNode(" ")); m.appendChild(a); }
+    if (planInfo.cap == null) { if (bd) { bd.hidden = false; bd.textContent = "Paid"; bd.title = "No item limit. " + planInfo.count + " saved."; } return; }
+    if (bd) { bd.hidden = false; bd.textContent = "Free \u00b7 " + planInfo.count + " of " + planInfo.cap; bd.title = "Free plan: up to " + planInfo.cap + " items."; }
+    if (planInfo.count >= planInfo.cap || planInfo.rej) {
+      p.hidden = false; var m = el("span", "cmp2", UPGRADE() + (planInfo.rej ? " " + planInfo.rej + " item" + (planInfo.rej === 1 ? "" : "s") + " on this device " + (planInfo.rej === 1 ? "is" : "are") + " not synced yet." : "") + " Your existing items stay as they are."); p.appendChild(m);
+      var a = el("a", null, "Ask about upgrading"); a.href = "/feedback"; a.style.marginLeft = "10px"; p.appendChild(a);
+    }
   }
   function takePlan(r) { if (r && r.plan) { planInfo.plan = r.plan; planInfo.cap = r.cap == null ? null : r.cap; planInfo.count = r.count || 0; } drawPlan(); }
   function drawAcct() {
@@ -1126,7 +1144,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
     var a = $("acct"); a.textContent = "";
     if (meta.email) {
       a.appendChild(el("div", "av", meta.email.charAt(0).toUpperCase()));
-      var who = el("div", "who"); who.appendChild(el("b", null, meta.email)); var st = el("span", "st"); st.id = "acst"; st.textContent = "Signed in"; who.appendChild(st); a.appendChild(who);
+      var who = el("div", "who"); who.appendChild(el("b", null, meta.email)); var pbd = el("span", "badge"); pbd.id = "planbadge"; pbd.hidden = true; who.lastChild.appendChild(pbd); var st = el("span", "st"); st.id = "acst"; st.textContent = "Signed in"; who.appendChild(st); a.appendChild(who);
       var b1 = el("button", "sm", "Sync now"); b1.onclick = doSync; a.appendChild(b1);
       a.appendChild(mkMenu("Account", (isAdmin ? [["Admin dashboard", function () { location.href = "/admin"; }]] : []).concat([
         ["Sign out", function () { api("/api/auth/logout", "POST", {}).catch(function () {}).then(resetSession); }],
@@ -1228,7 +1246,7 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
   var SITE_HOBBY = { "cardcrawl.cloud": "cards", "recordcrawl.cloud": "records", "bladecrawl.cloud": "knives", "coincrawl.cloud": "coins", "comiccrawl.cloud": "comics" };
   var SITE_NAME = { "cardcrawl.cloud": "CardCrawl", "recordcrawl.cloud": "RecordCrawl", "bladecrawl.cloud": "BladeCrawl", "coincrawl.cloud": "CoinCrawl", "comiccrawl.cloud": "ComicCrawl" };
 
-  var tab = (["work", "calc", "crawls"].indexOf(localStorage.getItem("collectandcrawl.tab")) >= 0 ? localStorage.getItem("collectandcrawl.tab") : "inv");
+  var tab = (["work", "calc", "crawls", "ins"].indexOf(localStorage.getItem("collectandcrawl.tab")) >= 0 ? localStorage.getItem("collectandcrawl.tab") : "inv");
   if (location.hash === "#crawls") tab = "crawls";
   if (action === "calc" && tab === "work") tab = "calc"; if (action !== "calc" && tab === "calc") tab = "work";
   /* Profit calculator: pick owned items, set a sell price, see gain/loss. Nothing here changes your items. */
@@ -1433,14 +1451,16 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
   function setTab(t) { tab = t; try { localStorage.setItem("collectandcrawl.tab", t); } catch (e) {} renderTabs(); }
   function renderTabs() {
     var b = $("tabs"); b.textContent = "";
-    [["inv", "Inventory"], action === "calc" ? ["calc", "Profit calculator"] : ["work", mode === "seller" ? "Selling" : "Hunting"], ["crawls", "My crawls"]].forEach(function (x) {
-      var t = el("button", null, x[1]); t.type = "button"; t.setAttribute("role", "tab"); t.setAttribute("aria-selected", String(tab === x[0])); t.onclick = function () { setTab(x[0]); }; b.appendChild(t); });
-    $("pane-inv").hidden = tab !== "inv"; $("pane-work").hidden = tab !== "work"; $("pane-calc").hidden = tab !== "calc"; $("pane-crawls").hidden = tab !== "crawls"; renderShows(); renderHunt(); if (tab === "calc") renderCalc(); if (tab === "crawls") renderCrawls();
+    var on = function (k) { return k === "inv" ? tab === "inv" : k === "ins" ? tab === "ins" : k === "crawls" ? tab === "crawls" : k === "calc" ? tab === "calc" : k === "hunt" ? tab === "work" && mode === "buyer" : tab === "work" && mode === "seller"; };
+    var go = { inv: function () { setTab("inv"); }, hunt: function () { setMode("buyer", true); setTab("work"); }, sell: function () { setMode("seller", true); setTab("work"); }, ins: function () { setTab("ins"); }, calc: function () { setMode("calc", true); }, crawls: function () { setTab("crawls"); } };
+    [["inv", "Inventory"], ["hunt", "Hunting"], ["sell", "Selling"], ["ins", "Insights"], ["calc", "Profit calculator"], ["crawls", "My crawls"]].forEach(function (x) {
+      var t = el("button", null, x[1]); t.type = "button"; t.setAttribute("role", "tab"); t.setAttribute("aria-selected", String(on(x[0]))); t.onclick = go[x[0]]; b.appendChild(t); });
+    $("pane-inv").hidden = tab !== "inv"; $("pane-ins").hidden = tab !== "ins"; $("pane-work").hidden = tab !== "work"; $("pane-calc").hidden = tab !== "calc"; $("pane-crawls").hidden = tab !== "crawls"; renderShows(); renderHunt(); if (tab === "calc") renderCalc(); if (tab === "crawls") renderCrawls();
   }
   function renderHunt() {
     var w = $("hunt"); w.textContent = ""; w.hidden = mode !== "buyer"; if (mode !== "buyer" || tab !== "work") return;
     var card = el("div", "hunt"); card.appendChild(el("h2", null, "Want list")); card.appendChild(el("p", "hint", "What you're hunting for. When you find one at a show, tap Found it and enter what you paid."));
-    var add = el("button", null, "+ Add something you're hunting"); add.type = "button"; add.onclick = function () { editFrom = "work"; setTab("inv"); $("status").value = "want"; $("cancel").textContent = "Cancel"; $("cancel").hidden = false; $("name").focus(); window.scrollTo({ top: $("f").offsetTop - 20, behavior: "smooth" }); }; card.appendChild(add);
+    var add = el("button", null, "+ Add something you're hunting"); add.type = "button"; add.onclick = function () { editFrom = "work"; setTab("inv"); openAdd(false); $("status").value = "want"; $("cancel").textContent = "Cancel"; }; card.appendChild(add);
     var want = items.filter(function (i) { return i.status === "want"; }).sort(function (a, b) { return a.name.localeCompare(b.name); });
     if (!want.length) card.appendChild(el("p", "hint", "Nothing on your want list yet.")); card.lastChild.style.marginTop = "12px";
     want.forEach(function (i) {
