@@ -552,7 +552,7 @@ def test_alias_serves_only_the_neighborly_sign_in_pages():
         page = c.get("/connect?site=neighborly.help")
         assert page.status_code == 200 and "Neighborly" in page.text and "Collect &amp; Crawl" in page.text     # branded, and says who runs it
         assert "collectandcrawl.cloud" not in page.text and "Connect a crawler" not in page.text
-        for path in ["/admin", "/collection.html", "/volunteering", "/api/stars", "/api/visits", "/api/passkeys", "/api/account", "/api/digest", "/privacy", "/trip"]:
+        for path in ["/admin", "/collection.html", "/volunteering", "/api/stars", "/api/visits", "/api/passkeys", "/api/account", "/api/digest", "/privacy", "/terms", "/trip"]:
             assert c.get(path).status_code == 404, path
         r = c.get("/", follow_redirects=False)
         assert r.status_code == 302 and r.headers["location"] == "https://neighborly.help/"
