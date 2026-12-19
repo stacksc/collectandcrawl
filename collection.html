@@ -1165,13 +1165,23 @@ table{border-collapse:separate;border-spacing:0} tbody tr{transition:background 
       a.appendChild(el("span", null, "Sign in to keep your collection on every device:"));
       if (PK) { var pb = el("button", "sm", "Sign in with a passkey"); pb.onclick = function () { pb.disabled = true; pkLogin(true, function (m) { pb.disabled = false; if (m) setSt(m); }); }; a.appendChild(pb); a.appendChild(el("span", null, "or")); }
       var inp = el("input"); inp.type = "email"; inp.placeholder = "you@example.com"; inp.autocomplete = "email"; a.appendChild(inp);
-      var b = el("button", "sm", "Email me a sign-in link");
+      var b = el("button", "sm", "Email me a sign-in code");
       var rl = el("label", "swr"), sw = el("span", "sw"), rc = el("input"); rc.type = "checkbox"; rc.checked = true; sw.appendChild(rc); sw.appendChild(el("i")); rl.appendChild(el("span", null, "Keep me signed in")); rl.appendChild(sw); rl.style.gap = "8px";
       b.onclick = function () {
         b.disabled = true;
-        api("/api/auth/request", "POST", { email: inp.value, remember: rc.checked }).then(function () { setSt("Check your inbox for the link (valid 15 minutes). Open it on this device."); }).catch(function (e) { setSt(e.message); }).then(function () { b.disabled = false; });
+        api("/api/auth/request", "POST", { email: inp.value, remember: rc.checked }).then(function () { setSt("Check your inbox: type the six-digit code below, or open the link on this device (both valid 15 minutes)."); cw.hidden = false; ci.focus(); }).catch(function (e) { setSt(e.message); }).then(function () { b.disabled = false; });
       };
-      a.appendChild(b); a.appendChild(rl);
+      // the emailed code: lets someone who reads mail on their phone finish signing in here
+      var cw = el("span"), ci = el("input"), cb = el("button", "sm", "Sign in"); cw.hidden = true; cw.style.display = "inline-flex"; cw.style.gap = "8px";
+      ci.inputMode = "numeric"; ci.autocomplete = "one-time-code"; ci.placeholder = "Six-digit code"; ci.maxLength = 9; ci.setAttribute("aria-label", "Six-digit code from the email"); ci.style.width = "9em";
+      cb.onclick = function () {
+        if (ci.value.replace(/\D/g, "").length !== 6) { setSt("Enter the six digits from the email."); return; }
+        cb.disabled = true;
+        api("/api/auth/code", "POST", { email: inp.value, code: ci.value }).then(function () { location.href = "/collection.html?signedin=1"; }).catch(function (e) { setSt(e.message); cb.disabled = false; });
+      };
+      ci.onkeydown = function (e) { if (e.key === "Enter") cb.onclick(); };
+      cw.appendChild(ci); cw.appendChild(cb);
+      a.appendChild(b); a.appendChild(cw); a.appendChild(rl);
       var pv = el("span", "st"); pv.appendChild(document.createTextNode("Untick “Keep me signed in” on a shared computer (you'll be signed out after a day). ")); var pa = el("a", null, "How it works & privacy"); pa.href = "/privacy"; pv.appendChild(pa); a.appendChild(pv);
       var st2 = el("span", "st"); st2.id = "acst"; a.appendChild(st2);
     }
