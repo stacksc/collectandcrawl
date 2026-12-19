@@ -681,7 +681,7 @@ def test_neighborly_code_sign_in_for_the_app(caplog):
         assert c.post("/api/auth/code", json={"email": "code1@x.co", "code": code}, headers=o).status_code == 400   # a code works once
 
 
-def test_neighborly_code_is_cancelled_after_five_wrong_tries_and_stays_on_the_neighborly_address(caplog):
+def test_neighborly_code_is_cancelled_after_five_wrong_tries(caplog):
     with TestClient(main.app, base_url="https://account.neighborly.help") as c:
         code = _alias_request(c, caplog, "code2@x.co")
         o = {"origin": "https://account.neighborly.help"}
@@ -691,11 +691,21 @@ def test_neighborly_code_is_cancelled_after_five_wrong_tries_and_stays_on_the_ne
         assert c.post("/api/auth/code", json={"email": "code2@x.co", "code": code}, headers=o).status_code == 400   # the right code no longer works
         assert c.post("/api/auth/code", json={"email": "code2@x.co", "code": code}, headers={"origin": "https://evil.example"}).status_code == 403
         assert c.post("/api/auth/code", json={"email": "nobody@x.co", "code": "123456"}, headers=o).status_code == 400   # same answer for an unknown email
-    with TestClient(main.app) as c:
-        assert c.post("/api/auth/code", json={"email": "code2@x.co", "code": "123456"}).status_code == 404            # the main address has no code sign-in
+
+
+def test_ios_app_signs_in_with_a_code_on_the_main_address(caplog):
+    _fresh()
+    with TestClient(main.app) as c:                                                              # the native app sends no Origin header
         with caplog.at_level(logging.WARNING, logger="hub"):
-            c.post("/api/auth/request", json={"email": "code3@x.co"})
-        assert "code " not in caplog.text.split("code3@x.co")[-1]                                                   # the main sign-in is unchanged: link only
+            assert c.post("/api/auth/request", json={"email": "app1@x.co"}).status_code == 200
+        tail = caplog.text.split("app1@x.co")[-1]
+        code = re.findall(r"code (\d{6})", tail)[-1]
+        assert re.search(r"http://testserver/auth/verify\?token=", tail)                        # the link still comes too, for a computer
+        assert c.post("/api/auth/code", json={"email": "app1@x.co", "code": code}, headers={"origin": "https://evil.example"}).status_code == 403
+        r = c.post("/api/auth/code", json={"email": "app1@x.co", "code": code})
+        assert r.status_code == 200 and "httponly" in r.headers["set-cookie"].lower() and "domain=" not in r.headers["set-cookie"].lower()
+        assert c.get("/api/me").json()["email"] == "app1@x.co"
+        assert c.post("/api/auth/code", json={"email": "app1@x.co", "code": code}).status_code == 400   # works once
 
 
 # ───────────── paid plan: free accounts keep up to FREE_ITEM_CAP items ─────────────

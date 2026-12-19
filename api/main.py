@@ -186,8 +186,8 @@ def send_login_email(email: str, link: str, neighborly: bool = False, code: str 
     if not RESEND_API_KEY:
         log.warning("MAIL NOT CONFIGURED; login link for %s: %s%s", email, link, f" code {code}" if code else "")  # dev only
         return
-    body = json.dumps({"from": MAIL_FROM, "to": [email], "subject": "Your Neighborly sign-in code" if neighborly else "Your Collect & Crawl sign-in link",
-                       "text": ((f"Your Neighborly code is {code}\n\nType or paste it into Neighborly to connect. It works once and expires in 15 minutes.\n\nOr open this link on the same device (it also works once):\n\n{link}\n\nNeighborly uses a Collect & Crawl account to keep your saved groups and volunteer shifts on your devices.\n\nIf you didn't ask for this, ignore this email." if neighborly and code else ("Neighborly uses a Collect & Crawl account to keep your saved groups and volunteer shifts on your devices.\n\n" if neighborly else "") + f"Open this link to sign in (it works once and expires in 15 minutes):\n\n{link}\n\nIf you didn't ask for this, ignore this email."))}).encode()
+    body = json.dumps({"from": MAIL_FROM, "to": [email], "subject": "Your Neighborly sign-in code" if neighborly else "Your Collect & Crawl sign-in code" if code else "Your Collect & Crawl sign-in link",
+                       "text": ((f"Your Neighborly code is {code}\n\nType or paste it into Neighborly to connect. It works once and expires in 15 minutes.\n\nOr open this link on the same device (it also works once):\n\n{link}\n\nNeighborly uses a Collect & Crawl account to keep your saved groups and volunteer shifts on your devices.\n\nIf you didn't ask for this, ignore this email." if neighborly and code else ("Neighborly uses a Collect & Crawl account to keep your saved groups and volunteer shifts on your devices.\n\n" if neighborly else f"Your Collect & Crawl code is {code}\n\nType it into the Collect & Crawl app. It works once and expires in 15 minutes.\n\nOn a computer, " if code else "") + f"{'open' if code else 'Open'} this link to sign in (it works once and expires in 15 minutes):\n\n{link}\n\nIf you didn't ask for this, ignore this email."))}).encode()
     req = urllib.request.Request("https://api.resend.com/emails", data=body, method="POST",
                                  headers={"Authorization": f"Bearer {RESEND_API_KEY}", "Content-Type": "application/json", "User-Agent": "collectandcrawl/1.0"})
     try:
@@ -312,12 +312,11 @@ def auth_request(body: EmailIn, req: Request):
     tok = secrets.token_urlsafe(32)
     with db() as c:
         c.execute("INSERT INTO links(token_hash,email,expires,remember) VALUES(?,?,?,?)", (h(tok), email, now() + LINK_TTL, int(body.remember)))
-    code = ""
-    if is_alias(req):                                   # Neighborly's app cannot receive a sign-in finished in Safari, so it also gets a code to type or paste
-        code = f"{secrets.randbelow(10 ** 6):06d}"
-        with db() as c:
-            c.execute("INSERT INTO codes(email,code_hash,expires,tries,remember) VALUES(?,?,?,0,?) ON CONFLICT(email) DO UPDATE SET code_hash=excluded.code_hash, expires=excluded.expires, tries=0, remember=excluded.remember",
-                      (email, h(email + ":" + code), now() + LINK_TTL, int(body.remember)))
+    # Every sign-in email also carries a code: an emailed link opens in Safari, which the apps (Neighborly's and the iOS app) can't receive
+    code = f"{secrets.randbelow(10 ** 6):06d}"
+    with db() as c:
+        c.execute("INSERT INTO codes(email,code_hash,expires,tries,remember) VALUES(?,?,?,0,?) ON CONFLICT(email) DO UPDATE SET code_hash=excluded.code_hash, expires=excluded.expires, tries=0, remember=excluded.remember",
+                  (email, h(email + ":" + code), now() + LINK_TTL, int(body.remember)))
     send_login_email(email, f"{base_url(req)}/auth/verify?token={tok}", neighborly=is_alias(req), code=code)
     return {"ok": True}
 
@@ -329,10 +328,8 @@ class CodeIn(BaseModel):
 
 @app.post("/api/auth/code")
 def auth_code(body: CodeIn, req: Request):
-    """Finish a Neighborly sign-in with the code from the email (Neighborly's address only). Five wrong tries cancel the code."""
+    """Finish a sign-in with the code from the email (Neighborly's web view and the iOS app). Five wrong tries cancel the code."""
     same_origin(req)
-    if not is_alias(req):
-        raise HTTPException(404, "Not found")
     email = body.email.strip().lower()
     code = "".join(ch for ch in body.code if ch.isdigit())          # pasting "123 456" or "123-456" works
     if limited("cd:" + client_ip(req), 30, 3600) or limited("cde:" + email, 12, 3600):
@@ -356,7 +353,7 @@ def auth_code(body: CodeIn, req: Request):
         ttl = SESSION_TTL if row["remember"] else SHORT_TTL
         c.execute("INSERT INTO sessions(token_hash,user_id,expires,ttl) VALUES(?,?,?,?)", (h(sess), uid, now() + ttl, ttl))
     resp = JSONResponse({"ok": True})
-    set_session_cookie(resp, sess, ttl, bool(row["remember"]), secure=True)
+    set_session_cookie(resp, sess, ttl, bool(row["remember"]), secure=is_alias(req))   # always Secure in production (SITE_URL is https)
     return resp
 
 
